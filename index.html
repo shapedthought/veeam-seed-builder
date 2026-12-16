@@ -202,6 +202,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); width:
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; align-items: start; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
+.adapter { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--rule); }
+.adapter-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.adapter-head h4 { margin: 0; font-size: 15px; font-weight: 600; }
+.adapter .grid3 { margin-top: 12px; }
+.adapter .grid3 input { margin-top: 5px; }
 .acct { padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--rule); }
 .acct:first-of-type { padding-top: 0; margin-top: 0; border-top: 0; }
 .acct h4 { margin: 0; font-size: 15px; font-weight: 600; }
@@ -407,35 +412,16 @@ footer p + p { margin-top: 6px; }
         <div>
           <h3>Network</h3>
           <div class="seg" role="group" aria-label="Addressing">
-            <label><input type="radio" name="netMode" value="dhcp" /><span>DHCP</span></label>
-            <label><input type="radio" name="netMode" value="static" checked /><span>Static address</span></label>
+            <label><input type="radio" name="netMode" value="dhcp" /><span>DHCP everywhere</span></label>
+            <label><input type="radio" name="netMode" value="static" checked /><span>Set up adapters</span></label>
           </div>
-          <p id="dhcpNotice" class="note" style="margin-top:12px" hidden>The appliance takes an address from DHCP on its primary interface, so no file is written.</p>
+          <p id="dhcpNotice" class="note" style="margin-top:12px" hidden>Every adapter takes its address from DHCP, so no network settings are written.</p>
 
           <div id="staticNetFields" style="margin-top:14px">
-            <div class="field">
-              <label for="nicMac">MAC address of the network adapter</label>
-              <input id="nicMac" type="text" class="mono" placeholder="00:50:56:aa:bb:cc" autocomplete="off" spellcheck="false" />
-              <p id="macValidationStatus" class="status"></p>
-              <p class="hint" style="margin-top:6px">The static settings are tied to this adapter. Copy it from the VM settings, so the VM has to exist first. If your platform only assigns a MAC at first power-on, set a static one on the adapter.</p>
-            </div>
-            <div class="grid3">
-              <div>
-                <label for="ipv4Cidr">Address and prefix</label>
-                <input id="ipv4Cidr" type="text" class="mono" placeholder="10.0.0.50/24" autocomplete="off" spellcheck="false" style="margin-top:5px" />
-                <p id="cidrStatus" class="status"></p>
-              </div>
-              <div>
-                <label for="gatewayIp">Gateway</label>
-                <input id="gatewayIp" type="text" class="mono" placeholder="10.0.0.1" autocomplete="off" spellcheck="false" style="margin-top:5px" />
-                <p id="gatewayStatus" class="status"></p>
-              </div>
-              <div>
-                <label for="dnsServers">DNS servers</label>
-                <input id="dnsServers" type="text" class="mono" placeholder="10.0.0.10, 1.1.1.1" autocomplete="off" spellcheck="false" style="margin-top:5px" />
-                <p id="dnsStatus" class="status"></p>
-              </div>
-            </div>
+            <p class="hint">Each adapter is found by its MAC address. Copy it from the VM settings, so the VM has to exist first. If your platform only assigns a MAC at first power-on, set a static one on the adapter.</p>
+            <div id="adapterList"></div>
+            <button id="addAdapterBtn" type="button" class="btn" style="margin-top:14px">Add an adapter</button>
+            <p id="netStatus" class="status"></p>
           </div>
         </div>
         <div class="file" data-file="network-config"></div>
@@ -953,10 +939,9 @@ footer p + p { margin-top: 6px; }
       isSingleDisk: false,
       hostname: 'vsa-01.lab.internal',
       netMode: 'static', // 'dhcp' | 'static'
-      nicMac: '', // adapters are matched by MAC address, the only method Veeam documents
-      ipv4Cidr: '10.0.0.50/24',
-      gatewayIp: '10.0.0.1',
-      dnsServers: '10.0.0.10, 1.1.1.1',
+      // One entry per network adapter, matched by MAC address (the only method Veeam documents).
+      // A blank address leaves that adapter on DHCP. Gateway and DNS are optional.
+      adapters: [{ mac: '', cidr: '10.0.0.50/24', gateway: '10.0.0.1', dns: '10.0.0.10, 1.1.1.1' }],
       adminPassword: generateRandomPassword(16), // fresh on every load
       adminMfa: true,
       soEnabled: true,
@@ -1101,29 +1086,31 @@ footer p + p { margin-top: 6px; }
       const includeNetworkConfig = state.netMode === 'static';
       let macIsValid = true;
       if (includeNetworkConfig) {
-        const dnsList = state.dnsServers
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        const dnsFormatted = dnsList.length > 0 ? `[${dnsList.map((d) => `"${d}"`).join(', ')}]` : `["1.1.1.1"]`;
-        const ipClean = state.ipv4Cidr.trim() || '10.0.0.50/24';
-        const gwClean = state.gatewayIp.trim() || '10.0.0.1';
-
-        const macClean = state.nicMac.trim().toLowerCase().replace(/-/g, ':');
-        macIsValid = isValidMacAddress(macClean);
-        networkConfigContent =
-          `version: 2\n` +
-          `ethernets:\n` +
-          `  nic0:\n` +
-          `    match:\n` +
-          `      macaddress: "${macClean}"\n` +
-          `    dhcp4: false\n` +
-          `    addresses: ["${ipClean}"]\n` +
-          `    routes:\n` +
-          `      - to: 0.0.0.0/0\n` +
-          `        via: ${gwClean}\n` +
-          `    nameservers:\n` +
-          `      addresses: ${dnsFormatted}\n`;
+        // Only the keys in Veeam's network settings table are written.
+        const cleanMac = (mac) => mac.trim().toLowerCase().replace(/-/g, ':');
+        macIsValid = state.adapters.every((adapter) => isValidMacAddress(cleanMac(adapter.mac)));
+        networkConfigContent = `version: 2\nethernets:\n`;
+        state.adapters.forEach((adapter, index) => {
+          const dnsList = adapter.dns.split(',').map((s) => s.trim()).filter(Boolean);
+          networkConfigContent +=
+            `  nic${index}:\n` +
+            `    match:\n` +
+            `      macaddress: "${cleanMac(adapter.mac)}"\n`;
+          if (adapter.cidr.trim()) {
+            networkConfigContent += `    addresses: ["${adapter.cidr.trim()}"]\n`;
+          }
+          if (adapter.gateway.trim()) {
+            networkConfigContent +=
+              `    routes:\n` +
+              `      - to: 0.0.0.0/0\n` +
+              `        via: ${adapter.gateway.trim()}\n`;
+          }
+          if (dnsList.length > 0) {
+            networkConfigContent +=
+              `    nameservers:\n` +
+              `      addresses: [${dnsList.map((d) => `"${d}"`).join(', ')}]\n`;
+          }
+        });
       }
       files.push({
         name: 'network-config',
@@ -1470,33 +1457,54 @@ footer p + p { margin-top: 6px; }
       else if (shortHost.length > 15) set('hostnameStatus', 'Hostname', `"${shortHost}" is ${shortHost.length} characters. Short names over 15 can break Active Directory and NetBIOS domain joins.`, 'warn');
 
       if (state.netMode === 'static') {
-        let net = null;
-        const cidr = state.ipv4Cidr.trim();
-        const parts = cidr.split('/');
-        const ip = parts.length === 2 ? ipv4ToInt(parts[0]) : null;
-        const prefix = parts.length === 2 && /^\d{1,2}$/.test(parts[1].trim()) ? Number(parts[1]) : NaN;
-        if (!cidr) set('cidrStatus', 'Address', 'Enter an address and prefix, like 10.0.0.50/24.', 'bad');
-        else if (ip === null || !(prefix >= 1 && prefix <= 32)) set('cidrStatus', 'Address', 'Needs an IPv4 address and a prefix from 1 to 32, like 10.0.0.50/24.', 'bad');
-        else {
-          const mask = (0xffffffff << (32 - prefix)) >>> 0;
-          const network = (ip & mask) >>> 0;
-          const broadcast = (network | (~mask >>> 0)) >>> 0;
-          net = { ip, prefix, mask, network };
-          if (prefix <= 30 && ip === network) set('cidrStatus', 'Address', `That is the network address of ${intToIpv4(network)}/${prefix}. Pick a host address.`, 'bad');
-          else if (prefix <= 30 && ip === broadcast) set('cidrStatus', 'Address', `That is the broadcast address of ${intToIpv4(network)}/${prefix}. Pick a host address.`, 'bad');
-        }
+        const many = state.adapters.length > 1;
+        const seenMacs = new Map();
+        let gateways = 0;
+        let statics = 0;
+        state.adapters.forEach((adapter, i) => {
+          const who = (what) => (many ? `Adapter ${i + 1} ${/^[A-Z][a-z]/.test(what) ? what[0].toLowerCase() + what.slice(1) : what}` : what);
 
-        const gwText = state.gatewayIp.trim();
-        const gw = ipv4ToInt(gwText);
-        if (!gwText) set('gatewayStatus', 'Gateway', 'Enter the gateway address.', 'bad');
-        else if (gw === null) set('gatewayStatus', 'Gateway', 'Not a valid IPv4 address.', 'bad');
-        else if (net && gw === net.ip) set('gatewayStatus', 'Gateway', 'Same as the appliance address.', 'bad');
-        else if (net && net.prefix <= 30 && ((gw & net.mask) >>> 0) !== net.network) set('gatewayStatus', 'Gateway', `Outside ${intToIpv4(net.network)}/${net.prefix}, so the appliance can't reach it.`, 'bad');
+          const mac = adapter.mac.trim().toLowerCase().replace(/-/g, ':');
+          if (!mac) set(`macStatus-${i}`, who('MAC address'), 'Enter the MAC address from the VM settings.', 'bad');
+          else if (!isValidMacAddress(mac)) set(`macStatus-${i}`, who('MAC address'), 'Needs six pairs, like 00:50:56:aa:bb:cc.', 'bad');
+          else if (seenMacs.has(mac)) set(`macStatus-${i}`, who('MAC address'), `Same as adapter ${seenMacs.get(mac) + 1}. Each adapter has its own.`, 'bad');
+          else {
+            seenMacs.set(mac, i);
+            set(`macStatus-${i}`, who('MAC address'), 'Valid MAC address', 'ok');
+          }
 
-        const dns = splitList(state.dnsServers);
-        const badDns = dns.find((d) => ipv4ToInt(d) === null && !looksLikeIpv6(d));
-        if (!dns.length) set('dnsStatus', 'DNS servers', 'Left blank, so 1.1.1.1 is used.');
-        else if (badDns) set('dnsStatus', 'DNS servers', `"${badDns}" is not an IP address.`, 'bad');
+          let net = null;
+          const cidr = adapter.cidr.trim();
+          const parts = cidr.split('/');
+          const ip = parts.length === 2 ? ipv4ToInt(parts[0]) : null;
+          const prefix = parts.length === 2 && /^\d{1,2}$/.test(parts[1].trim()) ? Number(parts[1]) : NaN;
+          if (!cidr) set(`cidrStatus-${i}`, who('Address'), 'Left blank, so this adapter uses DHCP.');
+          else if (ip === null || !(prefix >= 1 && prefix <= 32)) set(`cidrStatus-${i}`, who('Address'), 'Needs an IPv4 address and a prefix from 1 to 32, like 10.0.0.50/24.', 'bad');
+          else {
+            statics++;
+            const mask = (0xffffffff << (32 - prefix)) >>> 0;
+            const network = (ip & mask) >>> 0;
+            const broadcast = (network | (~mask >>> 0)) >>> 0;
+            net = { ip, prefix, mask, network };
+            if (prefix <= 30 && ip === network) set(`cidrStatus-${i}`, who('Address'), `That is the network address of ${intToIpv4(network)}/${prefix}. Pick a host address.`, 'bad');
+            else if (prefix <= 30 && ip === broadcast) set(`cidrStatus-${i}`, who('Address'), `That is the broadcast address of ${intToIpv4(network)}/${prefix}. Pick a host address.`, 'bad');
+          }
+
+          const gwText = adapter.gateway.trim();
+          const gw = ipv4ToInt(gwText);
+          if (gwText) {
+            gateways++;
+            if (gw === null) set(`gwStatus-${i}`, who('Gateway'), 'Not a valid IPv4 address.', 'bad');
+            else if (!cidr) set(`gwStatus-${i}`, who('Gateway'), 'A gateway needs a static address on the same adapter. DHCP supplies its own.', 'bad');
+            else if (net && gw === net.ip) set(`gwStatus-${i}`, who('Gateway'), 'Same as the adapter address.', 'bad');
+            else if (net && net.prefix <= 30 && ((gw & net.mask) >>> 0) !== net.network) set(`gwStatus-${i}`, who('Gateway'), `Outside ${intToIpv4(net.network)}/${net.prefix}, so the appliance can't reach it.`, 'bad');
+          }
+
+          const badDns = splitList(adapter.dns).find((d) => ipv4ToInt(d) === null && !looksLikeIpv6(d));
+          if (badDns) set(`dnsStatus-${i}`, who('DNS servers'), `"${badDns}" is not an IP address.`, 'bad');
+        });
+        if (gateways > 1) set('netStatus', 'Network', `${gateways} adapters have a gateway. Veeam's page doesn't cover more than one default gateway, so keep it on a single adapter unless you know you need both.`, 'warn');
+        else if (gateways === 0 && statics > 0) set('netStatus', 'Network', 'No adapter has a gateway, so the appliance can only reach its own subnets.', 'warn');
       }
 
       const tz = state.timezone.trim();
@@ -1516,7 +1524,8 @@ footer p + p { margin-top: 6px; }
       else if (badNtp) set('ntpStatus', 'NTP servers', `"${badNtp}" is not a hostname or IP address.`, 'bad');
       return out;
     }
-    const FIELD_STATUS_IDS = ['hostnameStatus', 'cidrStatus', 'gatewayStatus', 'dnsStatus', 'ntpStatus', 'tzStatus', 'tokenStatus'];
+    const FIELD_STATUS_IDS = ['hostnameStatus', 'netStatus', 'ntpStatus', 'tzStatus', 'tokenStatus'];
+    const adapterStatusIds = () => state.adapters.flatMap((_, i) => [`macStatus-${i}`, `cidrStatus-${i}`, `gwStatus-${i}`, `dnsStatus-${i}`]);
     let KNOWN_TIMEZONES = null;
     try {
       KNOWN_TIMEZONES = new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
@@ -1543,7 +1552,6 @@ footer p + p { margin-top: 6px; }
       if (state.targetRole === 'via-iso' && state.viaRole === 'veeam-lhr' && !state.soEnabled && !state.adminMfa) {
         problems.push('A Hardened Repository without the security officer needs multi-factor sign-in on veeamadmin.');
       }
-      if (!a.macIsValid) problems.push(state.nicMac.trim() ? 'MAC address: needs six pairs, like 00:50:56:aa:bb:cc.' : 'MAC address: enter the adapter\'s MAC from the VM settings, or switch to DHCP.');
       if (!a.jsonIsValid) {
         problems.push(
           a.unknownTopLevelKey
@@ -1640,7 +1648,8 @@ footer p + p { margin-top: 6px; }
 
       // Typed-value checks
       const checks = checkFields();
-      for (const id of FIELD_STATUS_IDS) {
+      for (const id of [...FIELD_STATUS_IDS, ...adapterStatusIds()]) {
+        if (!$(id)) continue;
         const check = checks[id];
         setStatus($(id), check ? check.text : '', check ? check.kind : '');
       }
@@ -1649,7 +1658,6 @@ footer p + p { margin-top: 6px; }
       const isStatic = state.netMode === 'static';
       $('dhcpNotice').hidden = isStatic;
       $('staticNetFields').hidden = !isStatic;
-      setStatus($('macValidationStatus'), a.macIsValid ? 'Valid MAC address' : state.nicMac.trim() ? 'Needs six pairs, like 00:50:56:aa:bb:cc' : 'Required for a static address', a.macIsValid ? 'ok' : 'bad');
 
       // Accounts
       setStatus($('adminPwStigStatus'), a.adminPwCheck.reason, a.adminPwCheck.valid ? 'ok' : 'bad');
@@ -1730,11 +1738,11 @@ footer p + p { margin-top: 6px; }
         $('downloadStage1Btn').disabled = !allValid;
         const addKeys = 'Open Edit Settings, then Advanced Parameters, and add each key with its value. Or run the PowerCLI commands, after changing the VM name on the first line.';
         $('giSteps').innerHTML = isOva
-          ? '<li>Import the OVA and keep it powered off. For a static address, copy the adapter MAC into this page before you copy the keys.</li>' +
+          ? '<li>Import the OVA and keep it powered off. If you set up adapters, copy each MAC into this page before you copy the keys.</li>' +
             `<li>${addKeys}</li>` +
             '<li>Power on. The first boot applies your settings.</li>' +
             '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys and power it back on. The user data key holds the passwords in a form anyone can decode.</li>'
-          : '<li>Give the VM <strong>UEFI</strong> firmware. Attach the Veeam installer ISO to the first CD/DVD drive and the Stage 1 <code>cidata.iso</code> to a second one on a SATA or IDE controller. For a static address, copy the adapter MAC into this page before you copy the keys.</li>' +
+          : '<li>Give the VM <strong>UEFI</strong> firmware. Attach the Veeam installer ISO to the first CD/DVD drive and the Stage 1 <code>cidata.iso</code> to a second one on a SATA or IDE controller. If you set up adapters, copy each MAC into this page before you copy the keys.</li>' +
             `<li>${addKeys}</li>` +
             '<li>Power on. Stage 1 installs the operating system, the VM reboots, and Stage 2 applies your settings.</li>' +
             '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys, detach <code>cidata.iso</code> and power it back on. The user data key holds the passwords in a form anyone can decode.</li>';
@@ -1796,10 +1804,60 @@ footer p + p { margin-top: 6px; }
     bindRadios('installMode', 'installMode');
     bindRadios('netMode', 'netMode');
     bindText('hostnameInput', 'hostname');
-    bindText('nicMac', 'nicMac');
-    bindText('ipv4Cidr', 'ipv4Cidr');
-    bindText('gatewayIp', 'gatewayIp');
-    bindText('dnsServers', 'dnsServers');
+    // Network adapters: the list is rebuilt only when adapters are added, removed or loaded,
+    // so typing never loses focus.
+    const MAX_ADAPTERS = 8;
+    function renderAdapters() {
+      const many = state.adapters.length > 1;
+      $('adapterList').innerHTML = state.adapters.map((adapter, i) => `
+        <div class="adapter">
+          <div class="adapter-head">
+            <h4>Adapter ${i + 1} <span class="hint mono">nic${i}</span></h4>
+            ${many ? `<button type="button" class="btn small" data-remove-adapter="${i}">Remove</button>` : ''}
+          </div>
+          <label for="adapterMac-${i}">MAC address</label>
+          <input id="adapterMac-${i}" data-adapter="${i}" data-field="mac" type="text" class="mono" style="margin-top:5px" placeholder="00:50:56:aa:bb:cc" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.mac)}" />
+          <p id="macStatus-${i}" class="status"></p>
+          <div class="grid3">
+            <div>
+              <label for="adapterCidr-${i}">Address and prefix <span class="hint">blank for DHCP</span></label>
+              <input id="adapterCidr-${i}" data-adapter="${i}" data-field="cidr" type="text" class="mono" placeholder="10.0.0.50/24" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.cidr)}" />
+              <p id="cidrStatus-${i}" class="status"></p>
+            </div>
+            <div>
+              <label for="adapterGw-${i}">Gateway <span class="hint">optional</span></label>
+              <input id="adapterGw-${i}" data-adapter="${i}" data-field="gateway" type="text" class="mono" placeholder="10.0.0.1" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.gateway)}" />
+              <p id="gwStatus-${i}" class="status"></p>
+            </div>
+            <div>
+              <label for="adapterDns-${i}">DNS servers <span class="hint">optional</span></label>
+              <input id="adapterDns-${i}" data-adapter="${i}" data-field="dns" type="text" class="mono" placeholder="10.0.0.10, 1.1.1.1" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.dns)}" />
+              <p id="dnsStatus-${i}" class="status"></p>
+            </div>
+          </div>
+        </div>`).join('');
+      $('addAdapterBtn').hidden = state.adapters.length >= MAX_ADAPTERS;
+    }
+    syncers.push(renderAdapters);
+    $('adapterList').addEventListener('input', (e) => {
+      const i = e.target.getAttribute('data-adapter');
+      if (i === null) return;
+      state.adapters[Number(i)][e.target.getAttribute('data-field')] = e.target.value;
+      renderAll();
+    });
+    $('adapterList').addEventListener('click', (e) => {
+      const i = e.target.getAttribute && e.target.getAttribute('data-remove-adapter');
+      if (i === null || i === undefined) return;
+      state.adapters.splice(Number(i), 1);
+      renderAdapters();
+      renderAll();
+    });
+    $('addAdapterBtn').addEventListener('click', () => {
+      state.adapters.push({ mac: '', cidr: '', gateway: '', dns: '' });
+      renderAdapters();
+      renderAll();
+      $(`adapterMac-${state.adapters.length - 1}`).focus();
+    });
     bindText('adminPassword', 'adminPassword');
     bindText('soPassword', 'soPassword');
     bindText('ntpServers', 'ntpServers');
@@ -1936,10 +1994,6 @@ footer p + p { margin-top: 6px; }
       isSingleDisk: 'boolean',
       hostname: 'string',
       netMode: ['dhcp', 'static'],
-      nicMac: 'string',
-      ipv4Cidr: 'string',
-      gatewayIp: 'string',
-      dnsServers: 'string',
       adminMfa: 'boolean',
       soEnabled: 'boolean',
       soMfa: 'boolean',
@@ -1955,7 +2009,7 @@ footer p + p { margin-top: 6px; }
       { key: 'setup', label: 'Delivery and appliance', sel: 'input[name="deliveryMode"], #targetRole, #viaRole' },
       { key: 'install', label: 'Install mode', sel: 'input[name="installMode"], #isSingleDisk' },
       { key: 'hostname', label: 'Hostname', sel: '#hostnameInput' },
-      { key: 'network', label: 'Network', sel: 'input[name="netMode"], #nicMac, #ipv4Cidr, #gatewayIp, #dnsServers' },
+      { key: 'network', label: 'Network', sel: 'input[name="netMode"], #adapterList input, #adapterList button, #addAdapterBtn' },
       { key: 'accounts', label: 'Multi-factor and security officer', sel: '#adminMfaToggle, #soEnabledToggle, #soMfaToggle' },
       { key: 'ntp', label: 'Time zone and time sync', sel: '#timezone, #ntpServers, #ntpRunSync, #ntpStrict' },
       { key: 'override', label: 'JSON override', sel: '#advancedJsonOverride' }
@@ -1989,6 +2043,7 @@ footer p + p { margin-top: 6px; }
     $('saveConfigConfirm').addEventListener('click', () => {
       const settings = {};
       for (const key of Object.keys(CONFIG_FIELDS)) settings[key] = state[key];
+      settings.adapters = state.adapters.map((adapter) => ({ ...adapter }));
       const doc = {
         format: CONFIG_FORMAT,
         version: 1,
@@ -2040,6 +2095,18 @@ footer p + p { margin-top: 6px; }
           const ok = Array.isArray(rule) ? rule.includes(value) : typeof value === rule;
           if (ok) state[key] = value;
           else skipped++;
+        }
+        // Adapters: the current list form, or the single-adapter keys older files used.
+        const text = (v) => (typeof v === 'string' ? v : '');
+        if (Array.isArray(settings.adapters)) {
+          const list = settings.adapters
+            .filter((x) => x && typeof x === 'object' && !Array.isArray(x))
+            .slice(0, MAX_ADAPTERS)
+            .map((x) => ({ mac: text(x.mac), cidr: text(x.cidr), gateway: text(x.gateway), dns: text(x.dns) }));
+          if (list.length) state.adapters = list;
+          else skipped++;
+        } else if (['nicMac', 'ipv4Cidr', 'gatewayIp', 'dnsServers'].some((k) => typeof settings[k] === 'string')) {
+          state.adapters = [{ mac: text(settings.nicMac), cidr: text(settings.ipv4Cidr), gateway: text(settings.gatewayIp), dns: text(settings.dnsServers) }];
         }
         syncInputs();
         renderAll();

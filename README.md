@@ -26,7 +26,7 @@ the hosted copy sends a content security policy that blocks them outright (see
 | --- | --- | --- |
 | `veeam-vbr-autoinstall.json`, `veeam-em-autoinstall.json` or `veeam-proxy-autoinstall.json` | Installer ISO roles | Stage 1 install mode |
 | `meta-data` | Always | Instance ID and hostname. With guestinfo it also carries the network settings |
-| `network-config` | Static addressing on a seed disc | Address, gateway, DNS |
+| `network-config` | When adapters are set up, on a seed disc | One section per network adapter, matched by MAC address: address, gateway, DNS |
 | `user-data` | Always | Time zone, appliance role, accounts, multi-factor settings, recovery token, NTP, license |
 
 The seed disc is an ISO9660 image with Joliet and Rock Ridge extensions and the
