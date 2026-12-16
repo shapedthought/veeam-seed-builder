@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Veeam v13.2 seed builder, version 1.6. Unofficial community tool, not a Veeam product.
+  Veeam v13.2 seed builder, version 1.6.1. Unofficial community tool, not a Veeam product.
   MIT License, Copyright (c) 2026 Edward Howard. See LICENSE.
   Embedded fonts: IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.
 -->
@@ -86,6 +86,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .mast-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; max-width: 420px; }
 .handover { margin: 0 0 22px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--ink); border-radius: 4px; }
 .handover textarea { max-width: 70ch; }
+.table-scroll { overflow-x: auto; }
+table.legend { border-collapse: collapse; font-size: 14px; width: 100%; min-width: 560px; }
+table.legend th, table.legend td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rule); }
+table.legend th { font-weight: 600; }
+table.legend td:first-child { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
 #bulkOutput { max-width: none; margin-top: 12px; font-size: 13px; line-height: 1.5; }
 .bulk-errors { margin: 8px 0 0 1.2em; font-size: 14px; color: var(--red); }
 .bulk-errors li + li { margin-top: 3px; }
@@ -325,6 +330,16 @@ footer p + p { margin-top: 6px; }
       <input id="bulkFileInput" type="file" accept=".csv,text/csv" hidden />
       <label class="check" style="margin:0"><input id="bulkPowerCli" type="checkbox" /> Add PowerCLI lines for guestinfo</label>
     </div>
+    <details class="more" id="bulkLegend" style="margin-top:14px">
+      <summary>What each column accepts</summary>
+      <div>
+        <div class="table-scroll"><table class="legend">
+          <thead><tr><th>Column</th><th>Accepts</th><th>If left blank</th></tr></thead>
+          <tbody id="bulkLegendBody"></tbody>
+        </table></div>
+        <p class="hint" style="margin-top:10px; max-width:80ch">These have no column and always come from this page: the multi-factor settings, the license (added to Backup &amp; Replication rows only), NTP "sync now" and "strict", and the JSON override. Set them on the page before you load the CSV.</p>
+      </div>
+    </details>
     <p id="bulkSummary" class="status" hidden></p>
     <ul id="bulkErrors" class="bulk-errors" hidden></ul>
     <div id="bulkOutputWrap" hidden>
@@ -682,7 +697,7 @@ footer p + p { margin-top: 6px; }
           <ol>
             <li>Set anything the appliances share on this page first, such as the install mode, NTP servers and multi-factor settings.</li>
             <li>Choose "Bulk build", download the CSV template and open it in Excel or any spreadsheet.</li>
-            <li>Fill in one row per appliance and delete the two example rows. Only <code>vm_name</code> is required. Blank cells fall back to this page's settings.</li>
+            <li>Fill in one row per appliance and delete the two example rows. Only <code>vm_name</code> is required. Blank cells fall back to this page's settings. "What each column accepts" in the Bulk build panel lists every column and its allowed values.</li>
             <li>Save as CSV, then choose "Load a CSV".</li>
           </ol>
           <p>You get one plain-text deployment sheet with a section per appliance: its settings, passwords, the steps, and either the four guestinfo values or the commands to build its seed disc. Rows with a problem are listed with the reason and left out of the sheet.</p>
@@ -736,7 +751,7 @@ footer p + p { margin-top: 6px; }
   </main>
 
   <footer>
-    <p>Version 1.6, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.6.1, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -2488,6 +2503,30 @@ footer p + p { margin-top: 6px; }
     const APPLIANCE_ALIASES = { 'vbr-iso': 'vbr-iso', 'vsa-iso': 'vbr-iso', 'vbr': 'vbr-iso', 'vsa': 'vbr-iso', 'vbr-ova': 'vbr-ova', 'vsa-ova': 'vbr-ova', 'ova': 'vbr-ova', 'em-iso': 'em-iso', 'em': 'em-iso', 'via-iso': 'via-iso', 'via': 'via-iso' };
     const APPLIANCE_NAMES = { 'vbr-iso': 'Backup & Replication, installer ISO', 'vbr-ova': 'Backup & Replication, OVA', 'em-iso': 'Enterprise Manager, installer ISO', 'via-iso': 'Infrastructure Appliance, installer ISO' };
     const VIA_ROLE_NAMES = { 'vbproxy': 'Infrastructure Server', 'vbproxy-iscsi': 'Infrastructure Server with iSCSI/FC/NVMe-oF', 'veeam-lhr': 'Hardened Repository' };
+
+    // The legend shown in the bulk panel. Keep it next to the parser so the two stay in step.
+    const BULK_LEGEND = [
+      ['vm_name', 'The VM\'s name. Required, and unique in the file.', 'The row is rejected'],
+      ['hostname', 'A hostname or FQDN, such as via-01.corp.example', 'No hostname is set; the instance ID comes from vm_name'],
+      ['appliance', '<code>vsa-iso</code> or <code>vbr-iso</code>: Backup &amp; Replication, installer ISO<br><code>vsa-ova</code> or <code>vbr-ova</code>: Backup &amp; Replication, OVA<br><code>em</code>: Enterprise Manager<br><code>via</code>: Infrastructure Appliance', 'This page\'s appliance'],
+      ['via_role', '<code>vbproxy</code>: Infrastructure Server<br><code>vbproxy-iscsi</code>: with iSCSI/FC/NVMe-oF<br><code>veeam-lhr</code>: Hardened Repository<br>Ignored unless the appliance is <code>via</code>', 'This page\'s role'],
+      ['single_disk', '<code>yes</code> or <code>no</code>. Infrastructure Appliance only', 'This page\'s setting'],
+      ['install_mode', '<code>install</code> (wipes the disks) or <code>reinstall</code>', 'This page\'s setting'],
+      ['delivery', '<code>iso</code>: a seed disc per appliance<br><code>guestinfo</code>: four vSphere values, plus a shared Stage 1 disc for installer ISO appliances', 'This page\'s setting'],
+      ['timezone', 'A region and city, such as Europe/London, or UTC', 'This page\'s time zone'],
+      ['ntp_servers', 'One or more servers, separated by semicolons', 'This page\'s NTP servers'],
+      ['admin_password', 'A password that meets the rules', 'A new one is generated for this row'],
+      ['so_enabled', '<code>yes</code> or <code>no</code>: whether the security officer account exists', 'This page\'s setting'],
+      ['so_password', 'A password that meets the rules, different from the admin one', 'A new one is generated for this row'],
+      ['recovery_token', 'A GUID, or the word <code>generate</code>', 'No token'],
+      ['nic1_find_by', '<code>mac</code> or <code>name</code>', 'Worked out from nic1_id'],
+      ['nic1_id', 'The adapter\'s MAC address, or its interface name such as ens192', 'With every nic column blank: DHCP on all adapters'],
+      ['nic1_address', 'An IPv4 address and prefix, such as 10.0.0.50/24', 'That adapter uses DHCP (MAC adapters only)'],
+      ['nic1_gateway', 'An IPv4 address inside the adapter\'s subnet', 'No gateway on that adapter'],
+      ['nic1_dns', 'One or more IP addresses, separated by semicolons', 'No DNS servers on that adapter'],
+      ['nic2_… to nic8_…', 'The same five columns for further adapters. The template has nic2; add more as needed', 'No further adapter']
+    ];
+    $('bulkLegendBody').innerHTML = BULK_LEGEND.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
 
     // Small CSV reader: quoted cells, doubled quotes, commas or semicolons, any line ending.
     function parseCsv(text) {
