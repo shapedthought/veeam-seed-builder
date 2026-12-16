@@ -46,6 +46,16 @@ The page has a built-in guide at the bottom. It covers the two stages, each
 delivery route, the problems with matching adapters by MAC address on vSphere,
 and troubleshooting.
 
+## Bulk builds and text-only sites
+
+**Bulk build** takes a CSV with one appliance per row (a template is provided)
+and produces one plain-text deployment sheet: settings, generated passwords,
+steps, and either the guestinfo values or the commands to build each seed disc.
+
+For sites where no files can be sent in, every disc the page can download can
+also be built from a few Linux commands (`xorriso` or `genisoimage`), shown
+under each download button and included in the bulk sheet.
+
 ## Handing a configuration to someone else
 
 **Save configuration** writes a small JSON file with the settings you have

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Veeam v13.2 seed builder, version 1.5. Unofficial community tool, not a Veeam product.
+  Veeam v13.2 seed builder, version 1.6. Unofficial community tool, not a Veeam product.
   MIT License, Copyright (c) 2026 Edward Howard. See LICENSE.
   Embedded fonts: IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.
 -->
@@ -86,6 +86,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .mast-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; max-width: 420px; }
 .handover { margin: 0 0 22px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--ink); border-radius: 4px; }
 .handover textarea { max-width: 70ch; }
+#bulkOutput { max-width: none; margin-top: 12px; font-size: 13px; line-height: 1.5; }
+.bulk-errors { margin: 8px 0 0 1.2em; font-size: 14px; color: var(--red); }
+.bulk-errors li + li { margin-top: 3px; }
+.cmds { margin-top: 14px; border-top: 1px solid var(--disc-rule); padding-top: 10px; }
+.cmds summary { cursor: pointer; font-size: 14px; }
+.cmds pre { margin: 8px 0; padding: 10px; background: rgba(0, 0, 0, 0.25); border-radius: 4px; font-size: 12.5px; line-height: 1.5; overflow: auto; max-height: 260px; white-space: pre; }
 .banner-note { margin-top: 6px; white-space: pre-wrap; max-width: 75ch; }
 .btn.strong { background: var(--ink); color: var(--page); border-color: var(--ink); font-weight: 600; }
 input:disabled, select:disabled, textarea:disabled { background: transparent; color: var(--muted); cursor: not-allowed; opacity: 1; }
@@ -283,6 +289,7 @@ footer p + p { margin-top: 6px; }
     </div>
     <div class="mast-actions">
       <a href="#guide" class="btn quiet">Guide</a>
+      <button id="bulkBtn" type="button" class="btn">Bulk build</button>
       <button id="loadConfigBtn" type="button" class="btn">Load configuration</button>
       <button id="saveConfigBtn" type="button" class="btn">Save configuration</button>
       <button id="themeToggleBtn" type="button" class="btn quiet">Dark theme</button>
@@ -306,6 +313,27 @@ footer p + p { margin-top: 6px; }
       <button id="saveConfigConfirm" type="button" class="btn strong">Save file</button>
       <button id="saveConfigCancel" type="button" class="btn quiet">Cancel</button>
       <span class="hint">The file leaves out the passwords, the recovery token and the license.</span>
+    </div>
+  </section>
+
+  <section id="bulkPanel" class="handover" aria-label="Bulk build" hidden>
+    <p class="label">Build many appliances from a spreadsheet</p>
+    <p class="hint" style="margin-top:4px; max-width:80ch">One row per appliance. Anything a row leaves blank comes from the settings on this page, except passwords, which are generated fresh for each row. The result is one plain-text deployment sheet you can paste into an email. Save the spreadsheet as CSV.</p>
+    <div class="inline" style="margin-top:12px">
+      <button id="bulkTemplateBtn" type="button" class="btn">Download the CSV template</button>
+      <button id="bulkLoadBtn" type="button" class="btn strong">Load a CSV</button>
+      <input id="bulkFileInput" type="file" accept=".csv,text/csv" hidden />
+      <label class="check" style="margin:0"><input id="bulkPowerCli" type="checkbox" /> Add PowerCLI lines for guestinfo</label>
+    </div>
+    <p id="bulkSummary" class="status" hidden></p>
+    <ul id="bulkErrors" class="bulk-errors" hidden></ul>
+    <div id="bulkOutputWrap" hidden>
+      <textarea id="bulkOutput" class="mono" rows="16" readonly spellcheck="false" wrap="off" aria-label="Deployment sheet"></textarea>
+      <div class="inline" style="margin-top:8px">
+        <button id="bulkCopyBtn" type="button" class="btn">Copy the sheet</button>
+        <button id="bulkSaveBtn" type="button" class="btn">Save as a text file</button>
+        <span class="hint">The sheet contains every password. Treat it like the passwords themselves.</span>
+      </div>
     </div>
   </section>
 
@@ -359,6 +387,12 @@ footer p + p { margin-top: 6px; }
         <p id="readyLine" class="ready" role="status"></p>
         <ul id="problemList" class="problems"></ul>
         <button id="downloadIsoBtn" type="button" class="go">Download cidata.iso</button>
+        <details class="cmds" id="isoCmdsBox">
+          <summary>Or build this disc with Linux commands</summary>
+          <p class="sub">For a site where no files can be sent in. Paste these into a Linux shell one line at a time. The result is the same disc.</p>
+          <pre id="isoCmds" tabindex="0"></pre>
+          <button type="button" class="btn small" data-copy-cmds="isoCmds">Copy commands</button>
+        </details>
         <ol id="isoSteps" class="steps"></ol>
       </div>
     </section>
@@ -375,6 +409,12 @@ footer p + p { margin-top: 6px; }
         <ul id="problemListGi" class="problems"></ul>
         <button id="copyPowerCliBtn" type="button" class="go">Copy PowerCLI commands</button>
         <button id="downloadStage1Btn" type="button" class="btn" style="width:100%; margin-top:8px; padding:10px" hidden>Download the Stage 1 cidata.iso</button>
+        <details class="cmds" id="giCmdsBox">
+          <summary>Or build this disc with Linux commands</summary>
+          <p class="sub">For a site where no files can be sent in. Paste these into a Linux shell one line at a time. The result is the same disc.</p>
+          <pre id="giCmds" tabindex="0"></pre>
+          <button type="button" class="btn small" data-copy-cmds="giCmds">Copy commands</button>
+        </details>
         <ol id="giSteps" class="steps"></ol>
       </div>
     </section>
@@ -579,7 +619,7 @@ footer p + p { margin-top: 6px; }
           <p>The section can be keyed by the adapter's Linux name, such as <code>ens192</code>, with no MAC at all. You can prepare the settings before the VM exists, and it avoids every problem above. The costs:</p>
           <ul>
             <li><strong>It is not in Veeam's documentation.</strong> A Veeam community post describes it, but a later build could change the behaviour.</li>
-            <li><strong>You have to know the name.</strong> It comes from the virtual hardware. The first VMXNET3 adapter on VMware is normally <code>ens192</code>, and that is what the 13.2 OVA was seen to use. Hyper-V normally gives <code>eth0</code> and Proxmox VirtIO <code>ens18</code>. Second and third adapters, other adapter types and physical servers are less predictable.</li>
+            <li><strong>You have to know the name.</strong> It comes from the virtual hardware. The first VMXNET3 adapter on VMware is normally <code>ens192</code>. That was confirmed on the 13.2 OVA with guestinfo: a static address keyed on <code>ens192</code> was applied at first boot. Hyper-V normally gives <code>eth0</code> and Proxmox VirtIO <code>ens18</code>. Second and third adapters, other adapter types and physical servers are less predictable.</li>
             <li><strong>A wrong name fails the same silent way.</strong> Deploy one VM, check the name on the appliance console, then reuse it for identical VMs.</li>
           </ul>
 
@@ -636,6 +676,39 @@ footer p + p { margin-top: 6px; }
         </div>
       </details>
 
+      <details id="guide-bulk">
+        <summary>Many appliances at once</summary>
+        <div>
+          <ol>
+            <li>Set anything the appliances share on this page first, such as the install mode, NTP servers and multi-factor settings.</li>
+            <li>Choose "Bulk build", download the CSV template and open it in Excel or any spreadsheet.</li>
+            <li>Fill in one row per appliance and delete the two example rows. Only <code>vm_name</code> is required. Blank cells fall back to this page's settings.</li>
+            <li>Save as CSV, then choose "Load a CSV".</li>
+          </ol>
+          <p>You get one plain-text deployment sheet with a section per appliance: its settings, passwords, the steps, and either the four guestinfo values or the commands to build its seed disc. Rows with a problem are listed with the reason and left out of the sheet.</p>
+          <ul>
+            <li><strong>Passwords:</strong> leave the password columns empty and each appliance gets its own generated pair, shown in the sheet.</li>
+            <li><strong>Adapters:</strong> <code>nic1_id</code> takes a MAC address or an interface name. Leave all the adapter columns empty for DHCP. Add <code>nic3_</code> columns and so on if you need more than two.</li>
+            <li><strong>Lists:</strong> separate several DNS or NTP servers with a semicolon.</li>
+            <li><strong>Recovery token:</strong> type <code>generate</code> to have one made.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details id="guide-nofiles">
+        <summary>Sites where no files can be sent in</summary>
+        <div>
+          <p>An ISO is a disc image, not text, so it cannot be pasted into an email. If the site accepts text only, send text that lets them make the disc themselves.</p>
+          <ul>
+            <li><strong>Fewest steps on vSphere:</strong> use guestinfo. An installer ISO appliance then needs one small Stage 1 disc that holds no passwords and is identical for every appliance of that type, so it is built once. Everything else is four values per VM, pasted into the VM's advanced parameters.</li>
+            <li><strong>Building the disc from text:</strong> under each download button, "Or build this disc with Linux commands" gives a few plain lines that write the files and wrap them into an ISO labelled <code>cidata</code>. They use <code>xorriso</code> or <code>genisoimage</code>, which most Linux distributions provide. Both were run and the resulting discs read back when this page was written.</li>
+            <li><strong>Windows:</strong> has no built-in command that makes an ISO. Use a Linux machine, or any approved disc tool, making sure the volume label is <code>cidata</code> and the file names are exact, with no added extension.</li>
+            <li><strong>The bulk sheet</strong> includes the commands and values for every appliance in one document.</li>
+          </ul>
+          <p>Anything that carries the Stage 2 settings also carries the passwords. Send it by a channel you would trust with the passwords themselves.</p>
+        </div>
+      </details>
+
       <details id="guide-after">
         <summary>After the appliance is up</summary>
         <div>
@@ -663,7 +736,7 @@ footer p + p { margin-top: 6px; }
   </main>
 
   <footer>
-    <p>Version 1.5, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.6, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -1104,6 +1177,7 @@ footer p + p { margin-top: 6px; }
       timezone: '', // IANA name such as Europe/London; blank leaves the appliance on UTC
       viaRole: 'vbproxy', // 'vbproxy' | 'vbproxy-iscsi' | 'veeam-lhr' (Infrastructure Appliance only)
       soRecoveryToken: '', // optional GUID; never saved in a configuration file
+      instanceIdOverride: '', // bulk builds set this per VM when a row has no hostname
       activeTab: 'user-data'
     };
 
@@ -1221,7 +1295,7 @@ footer p + p { margin-top: 6px; }
 
       // 1. meta-data (always required; 0-byte empty if hostname blank)
       const trimmedHost = state.hostname.trim();
-      const instanceId = trimmedHost.split('.')[0] || FALLBACK_INSTANCE_ID;
+      const instanceId = trimmedHost.split('.')[0] || state.instanceIdOverride || FALLBACK_INSTANCE_ID;
       const metaDataContent = `instance-id: ${instanceId}\n` + (trimmedHost ? `local-hostname: ${trimmedHost}\n` : '');
       files.push({
         name: 'meta-data',
@@ -1882,6 +1956,7 @@ footer p + p { margin-top: 6px; }
         $('downloadIsoBtn').disabled = !allValid;
         renderSectorMap(a);
         renderSteps(isOva);
+        $('isoCmds').textContent = linuxDiscCommands(a.includedFiles.map((f) => ({ name: f.name, content: f.content })), 'cidata.iso', 'cidata');
         $('manifest').innerHTML = ['autoinstall', 'meta-data', 'network-config', 'user-data']
           .map((key) => {
             const view = files[key];
@@ -1895,6 +1970,8 @@ footer p + p { margin-top: 6px; }
           : 'Base64 values for the VM advanced configuration. Stage 1 still needs a small seed disc.';
         $('downloadStage1Btn').hidden = isOva;
         $('downloadStage1Btn').disabled = !allValid;
+        $('giCmdsBox').hidden = isOva;
+        if (!isOva) $('giCmds').textContent = linuxDiscCommands([{ name: a.autoinstallFileName, content: a.autoinstallContent }], 'cidata.iso', 'cidata');
         const addKeys = 'Open Edit Settings, then Advanced Parameters, and add each key with its value. Or run the PowerCLI commands, after changing the VM name on the first line.';
         $('giSteps').innerHTML = isOva
           ? '<li>Import the OVA and keep it powered off. If an adapter is found by MAC, set a manual MAC on it and copy that into this page before you copy the keys.</li>' +
@@ -2365,6 +2442,300 @@ footer p + p { margin-top: 6px; }
     });
     openGuideTarget(location.hash);
     window.addEventListener('hashchange', () => openGuideTarget(location.hash));
+
+    /**
+     * Building a disc with commands. For sites where no file can be sent in:
+     * every line is plain text and uses standard Linux tools.
+     */
+    function linuxDiscCommands(files, isoName, dirName) {
+      const lines = [`mkdir ${dirName}`, `cd ${dirName}`];
+      for (const f of files) {
+        const body = f.content;
+        if (!body.includes('\n') && !body.includes("'")) {
+          lines.push(`printf '%s' '${body}' > ${f.name}`);
+        } else {
+          let delim = 'SEED_EOF';
+          while (body.includes(delim)) delim += '_X';
+          lines.push(`cat > ${f.name} <<'${delim}'`, ...body.replace(/\n$/, '').split('\n'), delim);
+        }
+      }
+      const names = files.map((f) => f.name).join(' ');
+      lines.push(
+        `xorriso -as mkisofs -o ../${isoName} -V cidata -J -r ${names}`,
+        `# If xorriso is not installed, this does the same: genisoimage -o ../${isoName} -V cidata -J -r ${names}`,
+        'cd ..'
+      );
+      return lines.join('\n');
+    }
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest && e.target.closest('[data-copy-cmds]');
+      if (btn) copyTextToClipboard($(btn.getAttribute('data-copy-cmds')).textContent, 'Copied the commands.');
+    });
+
+    /**
+     * Bulk build: a CSV with one appliance per row becomes one plain-text deployment sheet.
+     */
+    const BULK_COLUMNS = [
+      'vm_name', 'hostname', 'appliance', 'via_role', 'single_disk', 'install_mode', 'delivery', 'timezone', 'ntp_servers',
+      'admin_password', 'so_enabled', 'so_password', 'recovery_token',
+      'nic1_find_by', 'nic1_id', 'nic1_address', 'nic1_gateway', 'nic1_dns',
+      'nic2_find_by', 'nic2_id', 'nic2_address', 'nic2_gateway', 'nic2_dns'
+    ];
+    const BULK_TEMPLATE_ROWS = [
+      ['example-via-01', 'via-01.example.internal', 'via-iso', 'vbproxy', 'no', 'install', 'guestinfo', 'Europe/London', 'pool.ntp.org', '', 'yes', '', '', 'name', 'ens192', '192.0.2.21/24', '192.0.2.1', '192.0.2.10', '', '', '', '', ''],
+      ['example-via-02', 'via-02.example.internal', 'via-iso', 'veeam-lhr', 'no', 'install', 'iso', 'Europe/London', 'pool.ntp.org', '', 'yes', '', 'generate', 'mac', '00:50:56:00:00:02', '192.0.2.22/24', '192.0.2.1', '192.0.2.10', 'name', 'ens224', '198.51.100.22/24', '', '']
+    ];
+    const APPLIANCE_ALIASES = { 'vbr-iso': 'vbr-iso', 'vsa-iso': 'vbr-iso', 'vbr': 'vbr-iso', 'vsa': 'vbr-iso', 'vbr-ova': 'vbr-ova', 'vsa-ova': 'vbr-ova', 'ova': 'vbr-ova', 'em-iso': 'em-iso', 'em': 'em-iso', 'via-iso': 'via-iso', 'via': 'via-iso' };
+    const APPLIANCE_NAMES = { 'vbr-iso': 'Backup & Replication, installer ISO', 'vbr-ova': 'Backup & Replication, OVA', 'em-iso': 'Enterprise Manager, installer ISO', 'via-iso': 'Infrastructure Appliance, installer ISO' };
+    const VIA_ROLE_NAMES = { 'vbproxy': 'Infrastructure Server', 'vbproxy-iscsi': 'Infrastructure Server with iSCSI/FC/NVMe-oF', 'veeam-lhr': 'Hardened Repository' };
+
+    // Small CSV reader: quoted cells, doubled quotes, commas or semicolons, any line ending.
+    function parseCsv(text) {
+      text = text.replace(/^﻿/, '');
+      const firstLine = text.split(/\r?\n/)[0] || '';
+      const sep = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : ',';
+      const rows = [];
+      let row = [], cell = '', quoted = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quoted) {
+          if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+          else if (ch === '"') quoted = false;
+          else cell += ch;
+        } else if (ch === '"') quoted = true;
+        else if (ch === sep) { row.push(cell); cell = ''; }
+        else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && text[i + 1] === '\n') i++;
+          row.push(cell); cell = '';
+          rows.push(row); row = [];
+        } else cell += ch;
+      }
+      if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+      return rows.filter((r) => r.some((c) => c.trim() !== ''));
+    }
+    const csvCell = (v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const yesNo = (v) => (/^(yes|y|true|1)$/i.test(v) ? true : /^(no|n|false|0)$/i.test(v) ? false : null);
+    const listCell = (v) => v.split(/[;,\s]+/).map((s) => s.trim()).filter(Boolean).join(', ');
+    function newGuid() {
+      const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0'));
+      hex[6] = '4' + hex[6][1];
+      hex[8] = '89ab'[parseInt(hex[8][0], 16) % 4] + hex[8][1];
+      const h = hex.join('');
+      return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    }
+
+    // Turn one CSV row into a full set of settings, starting from the page's current ones.
+    function rowToSettings(base, row, errors) {
+      const s = JSON.parse(JSON.stringify(base));
+      const get = (k) => (row[k] || '').trim();
+      const pick = (k, map, label) => {
+        const v = get(k).toLowerCase();
+        if (!v) return undefined;
+        if (!(v in map)) { errors.push(`${label} "${get(k)}" isn't one of: ${[...new Set(Object.keys(map))].join(', ')}.`); return undefined; }
+        return map[v];
+      };
+      s.hostname = get('hostname');
+      s.instanceIdOverride = get('vm_name').toLowerCase().replace(/[^a-z0-9-]/g, '-');
+      const appliance = pick('appliance', APPLIANCE_ALIASES, 'Appliance');
+      if (appliance) s.targetRole = appliance;
+      const viaRole = pick('via_role', { 'vbproxy': 'vbproxy', 'vbproxy-iscsi': 'vbproxy-iscsi', 'iscsi': 'vbproxy-iscsi', 'veeam-lhr': 'veeam-lhr', 'lhr': 'veeam-lhr' }, 'VIA role');
+      if (viaRole) s.viaRole = viaRole;
+      const mode = pick('install_mode', { install: 'install', reinstall: 'reinstall' }, 'Install mode');
+      if (mode) s.installMode = mode;
+      const delivery = pick('delivery', { iso: 'iso', disc: 'iso', guestinfo: 'guestinfo' }, 'Delivery');
+      if (delivery) s.deliveryMode = delivery;
+      if (get('single_disk')) { const b = yesNo(get('single_disk')); if (b === null) errors.push('single_disk must be yes or no.'); else s.isSingleDisk = b; }
+      if (get('so_enabled')) { const b = yesNo(get('so_enabled')); if (b === null) errors.push('so_enabled must be yes or no.'); else s.soEnabled = b; }
+      if (get('timezone')) s.timezone = get('timezone');
+      if (get('ntp_servers')) s.ntpServers = listCell(get('ntp_servers'));
+      s.adminPassword = get('admin_password') || generateRandomPassword(16);
+      s.soPassword = get('so_password') || generateRandomPassword(16);
+      const token = get('recovery_token');
+      s.soRecoveryToken = !token ? '' : token.toLowerCase() === 'generate' ? newGuid() : token;
+
+      const adapters = [];
+      for (let n = 1; n <= MAX_ADAPTERS; n++) {
+        const id = get(`nic${n}_id`);
+        const rest = ['address', 'gateway', 'dns'].map((f) => get(`nic${n}_${f}`));
+        if (!id && rest.every((v) => !v)) continue;
+        let by = get(`nic${n}_find_by`).toLowerCase();
+        if (by && by !== 'mac' && by !== 'name') { errors.push(`nic${n}_find_by must be mac or name.`); by = ''; }
+        if (!by) by = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(id) ? 'mac' : 'name';
+        adapters.push({ matchBy: by, mac: by === 'mac' ? id : '', name: by === 'name' ? id : '', cidr: rest[0], gateway: rest[1], dns: listCell(rest[2]) });
+      }
+      s.netMode = adapters.length ? 'static' : 'dhcp';
+      s.adapters = adapters.length ? adapters : [{ matchBy: 'mac', mac: '', name: '', cidr: '', gateway: '', dns: '' }];
+      return s;
+    }
+
+    // Run the page's own generator and checks against another set of settings.
+    function withSettings(settings, fn) {
+      const saved = JSON.parse(JSON.stringify(state));
+      Object.assign(state, settings);
+      try { return fn(); } finally {
+        for (const k of Object.keys(state)) delete state[k];
+        Object.assign(state, saved);
+      }
+    }
+
+    let bulkSheet = '';
+    function buildBulkSheet(csvText, fileName) {
+      const table = parseCsv(csvText);
+      const errors = [];
+      if (table.length < 2) return { errors: [`${fileName} has no rows under the heading row.`], sheet: '', count: 0 };
+      const header = table[0].map((h) => h.trim().toLowerCase());
+      const known = new Set([...BULK_COLUMNS]);
+      for (let n = 3; n <= MAX_ADAPTERS; n++) ['find_by', 'id', 'address', 'gateway', 'dns'].forEach((f) => known.add(`nic${n}_${f}`));
+      const unknown = header.filter((h) => h && !known.has(h));
+      if (unknown.length) errors.push(`Ignored ${unknown.length === 1 ? 'a column' : 'columns'} this page doesn't know: ${unknown.join(', ')}.`);
+      if (!header.includes('vm_name')) return { errors: ['The heading row needs a vm_name column.'], sheet: '', count: 0 };
+
+      const base = JSON.parse(JSON.stringify(state));
+      const seen = new Set();
+      const machines = [];
+      table.slice(1).forEach((cells, idx) => {
+        const row = {};
+        header.forEach((h, i) => { row[h] = cells[i] || ''; });
+        const name = (row.vm_name || '').trim();
+        const where = `Row ${idx + 2}${name ? ` (${name})` : ''}`;
+        if (!name) { errors.push(`${where}: vm_name is empty.`); return; }
+        if (seen.has(name.toLowerCase())) { errors.push(`${where}: this vm_name is already used above.`); return; }
+        seen.add(name.toLowerCase());
+        const rowErrors = [];
+        const settings = rowToSettings(base, row, rowErrors);
+        const built = withSettings(settings, () => {
+          const a = generateSeedArtifacts();
+          return { a, problems: collectProblems(a), files: describeFiles(a) };
+        });
+        rowErrors.push(...built.problems);
+        if (rowErrors.length) { rowErrors.forEach((p) => errors.push(`${where}: ${p}`)); return; }
+        machines.push({ name, settings, ...built });
+      });
+      if (!machines.length) return { errors, sheet: '', count: 0 };
+
+      const withPowerCli = $('bulkPowerCli').checked;
+      const out = [];
+      const rule = (title) => out.push('', '='.repeat(72), title, '='.repeat(72));
+      out.push('VEEAM APPLIANCE DEPLOYMENT SHEET');
+      out.push(`${machines.length} ${machines.length === 1 ? 'appliance' : 'appliances'}. Made with the unofficial Veeam v13.2 seed builder, ${new Date().toISOString().slice(0, 10)}.`);
+      out.push('', 'THIS SHEET CONTAINS PASSWORDS. The guestinfo values and seed disc files hold them', 'in readable or easily decoded form. Delete the sheet and the discs after deployment.');
+      out.push('', 'Every long value is a single line. If your mail program has wrapped one,', 'join it back into one line with no spaces before you paste it.');
+
+      // Stage 1 discs shared by guestinfo machines on an installer ISO
+      const stage1 = new Map();
+      for (const m of machines) {
+        if (m.settings.deliveryMode === 'guestinfo' && m.a.includeAutoinstall) {
+          const key = `${m.a.autoinstallFileName}\n${m.a.autoinstallContent}`;
+          if (!stage1.has(key)) stage1.set(key, []);
+          stage1.get(key).push(m);
+        }
+      }
+      let discNo = 0;
+      for (const [, group] of stage1) {
+        discNo++;
+        const iso = stage1.size > 1 ? `cidata-stage1-${discNo}.iso` : 'cidata-stage1.iso';
+        group.forEach((m) => { m.stage1Iso = iso; });
+        rule(`ONE-OFF: STAGE 1 DISC ${iso}`);
+        out.push(`Used by: ${group.map((m) => m.name).join(', ')}`);
+        out.push('This small disc makes the installer run unattended. It holds no passwords and', 'is the same for every appliance listed, so build it once and reuse it.', '');
+        out.push('On a Linux machine, run these one line at a time:', '');
+        out.push(linuxDiscCommands([{ name: group[0].a.autoinstallFileName, content: group[0].a.autoinstallContent }], iso, iso.replace(/\.iso$/, '')));
+        out.push('', `Then upload ${iso} to a datastore the VMs can reach.`);
+      }
+
+      for (const m of machines) {
+        const s = m.settings;
+        const gi = s.deliveryMode === 'guestinfo';
+        const isOva = s.targetRole === 'vbr-ova';
+        rule(m.name);
+        out.push(`Appliance:  ${APPLIANCE_NAMES[s.targetRole]}${s.targetRole === 'via-iso' ? `, ${VIA_ROLE_NAMES[s.viaRole]}` : ''}`);
+        out.push(`Hostname:   ${s.hostname.trim() || '(not set)'}`);
+        if (s.netMode === 'static') {
+          s.adapters.forEach((ad, i) => {
+            const id = ad.matchBy === 'name' ? `interface ${ad.name.trim()}` : `MAC ${ad.mac.trim().toLowerCase().replace(/-/g, ':')}`;
+            out.push(`Adapter ${i + 1}:  ${id}, ${ad.cidr.trim() || 'DHCP'}${ad.gateway.trim() ? `, gateway ${ad.gateway.trim()}` : ''}${ad.dns.trim() ? `, DNS ${ad.dns.trim()}` : ''}`);
+          });
+        } else out.push('Network:    DHCP on every adapter');
+        if (s.timezone.trim()) out.push(`Time zone:  ${s.timezone.trim()}`);
+        out.push('', 'Accounts (store these in a password manager):');
+        out.push(`  veeamadmin password:  ${s.adminPassword}`);
+        if (s.soEnabled) {
+          out.push(`  veeamso password:     ${s.soPassword}`);
+          if (s.soRecoveryToken.trim()) out.push(`  veeamso recovery token: ${s.soRecoveryToken.trim()}`);
+        } else out.push('  veeamso:              disabled');
+
+        const macs = s.netMode === 'static' ? s.adapters.filter((ad) => ad.matchBy !== 'name').map((ad) => ad.mac.trim().toLowerCase().replace(/-/g, ':')) : [];
+        const steps = [];
+        steps.push(isOva ? 'Import the OVA and keep it powered off.' : 'Create the VM with UEFI firmware and two CD/DVD drives. Keep it powered off.');
+        if (macs.length) steps.push(`Set the network adapter MAC to Manual and enter ${macs.join(' and ')} (one per adapter, in order).`);
+        if (gi) {
+          steps.push('Open Edit Settings, Advanced Parameters, and add the four parameters below.');
+          if (!isOva) steps.push(`Attach the Veeam installer ISO to the first CD/DVD drive and ${m.stage1Iso} to the second (SATA or IDE, connected at power on).`);
+          steps.push('Power on once and wait for the sign-in screen.');
+          steps.push(`Shut down, remove the four guestinfo parameters${isOva ? '' : ', detach both ISOs'}, and power on again.`);
+        } else {
+          const iso = `cidata-${m.name}.iso`;
+          m.seedIso = iso;
+          steps.push(`Build ${iso} with the commands below and upload it to a datastore.`);
+          steps.push(isOva ? `Attach ${iso} to the CD/DVD drive, connected at power on.` : `Attach the Veeam installer ISO to the first CD/DVD drive and ${iso} to the second (SATA or IDE, connected at power on).`);
+          steps.push('Power on once and wait for the sign-in screen.');
+          steps.push(`Detach ${iso} and delete it. It holds the passwords in plain text.`);
+        }
+        out.push('', 'Steps:');
+        steps.forEach((step, i) => out.push(`  ${i + 1}. ${step}`));
+
+        if (gi) {
+          out.push('', 'Advanced parameters (name, then value):', '');
+          for (const key of ['user-data', 'meta-data']) {
+            out.push(`${GUESTINFO_KEYS[key]}.encoding`, 'base64', '', GUESTINFO_KEYS[key], utf8ToBase64(m.files[key].content), '');
+          }
+          if (withPowerCli) {
+            out.push('The same in PowerCLI:', '');
+            out.push(`$vm = Get-VM -Name "${m.name}"`);
+            for (const key of ['user-data', 'meta-data']) {
+              out.push(`$vm | New-AdvancedSetting -Name "${GUESTINFO_KEYS[key]}.encoding" -Value "base64" -Confirm:$false -Force`);
+              out.push(`$vm | New-AdvancedSetting -Name "${GUESTINFO_KEYS[key]}" -Value "${utf8ToBase64(m.files[key].content)}" -Confirm:$false -Force`);
+            }
+          }
+        } else {
+          out.push('', `Commands to build ${m.seedIso} on a Linux machine, one line at a time:`, '');
+          out.push(linuxDiscCommands(m.a.includedFiles.map((f) => ({ name: f.name, content: f.content })), m.seedIso, `cidata-${m.name}`));
+        }
+      }
+      out.push('');
+      return { errors, sheet: out.join('\n'), count: machines.length };
+    }
+
+    $('bulkBtn').addEventListener('click', () => { $('bulkPanel').hidden = !$('bulkPanel').hidden; });
+    $('bulkTemplateBtn').addEventListener('click', () => {
+      const csv = [BULK_COLUMNS, ...BULK_TEMPLATE_ROWS].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+      triggerFileDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'veeam-seed-bulk-template.csv');
+      showToast('Saved veeam-seed-bulk-template.csv. Replace the two example rows with your own.');
+    });
+    $('bulkLoadBtn').addEventListener('click', () => $('bulkFileInput').click());
+    $('bulkFileInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onerror = () => showToast(`Couldn't read ${file.name}. Choose the file again.`, 'error');
+      reader.onload = () => {
+        const result = buildBulkSheet(String(reader.result), file.name);
+        bulkSheet = result.sheet;
+        const blocked = result.errors.filter((x) => x.startsWith('Row ')).length;
+        setStatus($('bulkSummary'), `${file.name}: ${result.count} ${result.count === 1 ? 'appliance' : 'appliances'} in the sheet${blocked ? `, ${blocked} ${blocked === 1 ? 'problem' : 'problems'} to fix in the spreadsheet` : ''}.`, result.count && !blocked ? 'ok' : 'bad');
+        $('bulkErrors').hidden = !result.errors.length;
+        $('bulkErrors').innerHTML = result.errors.map((x) => `<li>${escapeHtml(x)}</li>`).join('');
+        $('bulkOutputWrap').hidden = !result.sheet;
+        $('bulkOutput').value = result.sheet;
+      };
+      reader.readAsText(file);
+    });
+    $('bulkCopyBtn').addEventListener('click', () => copyTextToClipboard(bulkSheet, 'Copied the deployment sheet.'));
+    $('bulkSaveBtn').addEventListener('click', () => {
+      triggerFileDownload(new Blob([bulkSheet], { type: 'text/plain;charset=utf-8' }), 'veeam-deployment-sheet.txt');
+      showToast('Saved veeam-deployment-sheet.txt.');
+    });
 
     // Theme: follow the system, then let the button override it.
     const root = document.documentElement;
