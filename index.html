@@ -187,6 +187,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); width:
 .keys { list-style: none; margin-top: 18px; border-top: 1px solid var(--disc-rule); }
 .keys li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--disc-rule); font: 400 13px/1.4 var(--mono); }
 .keys .k { color: var(--disc-ink); }
+.keys .holds { font-family: var(--sans); color: #6FDDA0; margin-left: 6px; }
 .keys .val { color: var(--disc-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; grid-column: 1; }
 .keys .btn { grid-column: 2; grid-row: 1 / span 2; font-family: var(--sans); }
 
@@ -200,8 +201,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); width:
 .pair h3 .hint { margin-left: 6px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; align-items: start; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.picks .btn { font-family: var(--mono); }
 
 .acct { padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--rule); }
 .acct:first-of-type { padding-top: 0; margin-top: 0; border-top: 0; }
@@ -285,7 +284,7 @@ footer p + p { margin-top: 6px; }
     <div class="inline" style="margin-top:14px">
       <button id="saveConfigConfirm" type="button" class="btn strong">Save file</button>
       <button id="saveConfigCancel" type="button" class="btn quiet">Cancel</button>
-      <span class="hint">The file leaves out the passwords and the license.</span>
+      <span class="hint">The file leaves out the passwords, the recovery token and the license.</span>
     </div>
   </section>
 
@@ -316,8 +315,15 @@ footer p + p { margin-top: 6px; }
           <option value="em-iso">Enterprise Manager, from the installer ISO</option>
           <option value="via-iso">Infrastructure Appliance, from the installer ISO</option>
         </select>
+        <div id="viaRoleField" class="field" style="margin-top:12px" hidden>
+          <label for="viaRole">Appliance role</label>
+          <select id="viaRole">
+            <option value="vbproxy">Infrastructure Server</option>
+            <option value="vbproxy-iscsi">Infrastructure Server with iSCSI/FC/NVMe-oF</option>
+            <option value="veeam-lhr">Hardened Repository</option>
+          </select>
+        </div>
       </div>
-      <p id="guestinfoRoleNotice" class="note" hidden>Guestinfo keys are read on the first boot of an imported Veeam Software Appliance OVA, so there is no appliance type to choose.</p>
     </section>
 
     <!-- Seed disc -->
@@ -340,19 +346,15 @@ footer p + p { margin-top: 6px; }
     <section id="guestinfoOutputPanel" class="disc" aria-label="Guestinfo keys" hidden>
       <div>
         <h2>guestinfo.*</h2>
-        <p class="sub">Base64 values for the VM's advanced configuration. No disc to mount.</p>
+        <p id="giSub" class="sub"></p>
         <ul id="guestinfoKeys" class="keys"></ul>
       </div>
       <div>
         <p id="readyLineGi" class="ready" role="status"></p>
         <ul id="problemListGi" class="problems"></ul>
         <button id="copyPowerCliBtn" type="button" class="go">Copy PowerCLI commands</button>
-        <ol class="steps">
-          <li>Import the Veeam Software Appliance OVA and keep it powered off.</li>
-          <li>Open Edit Settings, VM Options, Advanced, Edit Configuration and add each key with its value. Or run the PowerCLI commands, after changing the VM name on the first line.</li>
-          <li>Power on. The first boot applies your settings.</li>
-          <li class="last">Remove the <code>guestinfo.userdata</code> key once the sign-in screen appears. It holds the passwords in a form anyone can decode.</li>
-        </ol>
+        <button id="downloadStage1Btn" type="button" class="btn" style="width:100%; margin-top:8px; padding:10px" hidden>Download the Stage 1 cidata.iso</button>
+        <ol id="giSteps" class="steps"></ol>
       </div>
     </section>
 
@@ -371,6 +373,7 @@ footer p + p { margin-top: 6px; }
               <label><input type="radio" name="installMode" value="reinstall" /><span>Reinstall, keeping data</span></label>
             </div>
           </fieldset>
+          <p class="hint" style="margin-top:8px">Reinstall keeps the data disk and only works on a machine that already runs this appliance.</p>
           <div id="singleDiskContainer" class="field" hidden>
             <label class="check"><input id="isSingleDisk" type="checkbox" /> Put the operating system and repository on one disk <code>is_singledisk</code></label>
           </div>
@@ -411,29 +414,10 @@ footer p + p { margin-top: 6px; }
 
           <div id="staticNetFields" style="margin-top:14px">
             <div class="field">
-              <label for="nicMatchMode">Find the network card by</label>
-              <select id="nicMatchMode">
-                <option value="iface">Interface name</option>
-                <option value="wildcard">Any Ethernet interface</option>
-                <option value="mac">MAC address</option>
-              </select>
-            </div>
-            <div id="ifaceMatchGroup" class="field">
-              <label for="ifaceName">Interface name</label>
-              <input id="ifaceName" type="text" class="mono" placeholder="eth0" autocomplete="off" spellcheck="false" />
-              <p id="ifaceStatus" class="status"></p>
-              <div class="picks" aria-label="Common interface names">
-                <button type="button" class="btn small" data-iface-pick="eth0">eth0</button>
-                <button type="button" class="btn small" data-iface-pick="ens192">ens192</button>
-                <button type="button" class="btn small" data-iface-pick="ens33">ens33</button>
-                <button type="button" class="btn small" data-iface-pick="enp0s3">enp0s3</button>
-              </div>
-            </div>
-            <p id="wildcardMatchGroup" class="note" hidden>Matches the first adapter whose name starts with <code>e</code>, which covers <code>eth0</code> as well as names like <code>ens192</code> and <code>enp0s3</code>.</p>
-            <div id="macMatchGroup" class="field" hidden>
-              <label for="nicMac">MAC address</label>
+              <label for="nicMac">MAC address of the network adapter</label>
               <input id="nicMac" type="text" class="mono" placeholder="00:50:56:aa:bb:cc" autocomplete="off" spellcheck="false" />
               <p id="macValidationStatus" class="status"></p>
+              <p class="hint" style="margin-top:6px">The static settings are tied to this adapter. Copy it from the VM settings, so the VM has to exist first. If your platform only assigns a MAC at first power-on, set a static one on the adapter.</p>
             </div>
             <div class="grid3">
               <div>
@@ -460,7 +444,7 @@ footer p + p { margin-top: 6px; }
       <div class="pair">
         <div>
           <h3>Accounts</h3>
-          <p class="note" style="margin-bottom:16px">Passwords are generated fresh each time this page loads. They stay hidden until you choose Show, and Copy works either way. Save them in your password manager before you deploy. Veeam enforces the DISA STIG rules: 15 or more characters, upper and lower case, a digit, a symbol, and no more than 4 characters of one kind in a row.</p>
+          <p class="note" style="margin-bottom:16px">Each account needs its own password. Passwords are generated fresh each time this page loads. They stay hidden until you choose Show, and Copy works either way. Save them in your password manager before you deploy. Veeam enforces the DISA STIG rules: 15 or more characters, upper and lower case, a digit, a symbol, and no more than 4 characters of one kind in a row.</p>
 
           <div class="acct">
             <h4><code>veeamadmin</code></h4>
@@ -488,12 +472,28 @@ footer p + p { margin-top: 6px; }
               </div>
               <p id="soPwStigStatus" class="status"></p>
               <label class="check"><input id="soMfaToggle" type="checkbox" checked /> Require multi-factor sign-in <code>isMfaEnabled</code></label>
+              <div class="field">
+                <label for="soRecoveryToken">Recovery token <span class="hint">optional, <code>recoveryToken</code></span></label>
+                <div class="pwrow">
+                  <input id="soRecoveryToken" type="password" class="mono" autocomplete="new-password" spellcheck="false" placeholder="GUID" />
+                  <button type="button" class="btn" data-toggle-pw="soRecoveryToken">Show</button>
+                  <button type="button" class="btn" data-copy-pw="soRecoveryToken">Copy</button>
+                  <button type="button" class="btn" id="genTokenBtn">Generate</button>
+                </div>
+                <p id="tokenStatus" class="status"></p>
+              </div>
             </div>
           </div>
 
           <details class="more">
-            <summary>Time sync, license and overrides</summary>
+            <summary>Time, license and overrides</summary>
             <div>
+              <div class="field">
+                <label for="timezone">Time zone <span class="hint">optional</span></label>
+                <input id="timezone" type="text" class="mono" list="tzList" placeholder="Europe/London" autocomplete="off" spellcheck="false" />
+                <datalist id="tzList"></datalist>
+                <p id="tzStatus" class="status"></p>
+              </div>
               <div class="field">
                 <label for="ntpServers">NTP servers <span class="hint">comma separated</span></label>
                 <input id="ntpServers" type="text" class="mono" placeholder="pool.ntp.org, time.cloudflare.com" autocomplete="off" spellcheck="false" />
@@ -504,7 +504,8 @@ footer p + p { margin-top: 6px; }
                 </div>
               </div>
 
-              <div class="field">
+              <p id="licenseNotApplicable" class="note field" hidden>No license field here. The license key belongs to Backup &amp; Replication answer files only.</p>
+              <div class="field" id="licenseField">
                 <label for="vbrLicenseBase64">License <span class="hint">optional, <code>vbrLicense.licenseBase64</code></span></label>
                 <div class="pwrow">
                   <input id="vbrLicenseBase64" type="text" class="mono" placeholder="Paste Base64, or choose a .lic file" autocomplete="off" spellcheck="false" />
@@ -952,9 +953,7 @@ footer p + p { margin-top: 6px; }
       isSingleDisk: false,
       hostname: 'vsa-01.lab.internal',
       netMode: 'static', // 'dhcp' | 'static'
-      nicMatchMode: 'iface', // 'iface' | 'wildcard' | 'mac'
-      ifaceName: 'eth0',
-      nicMac: '00:50:56:aa:bb:cc',
+      nicMac: '', // adapters are matched by MAC address, the only method Veeam documents
       ipv4Cidr: '10.0.0.50/24',
       gatewayIp: '10.0.0.1',
       dnsServers: '10.0.0.10, 1.1.1.1',
@@ -969,6 +968,9 @@ footer p + p { margin-top: 6px; }
       vbrLicenseBase64: '',
       licenseFileName: '',
       advancedJsonOverride: '',
+      timezone: '', // IANA name such as Europe/London; blank leaves the appliance on UTC
+      viaRole: 'vbproxy', // 'vbproxy' | 'vbproxy-iscsi' | 'veeam-lhr' (Infrastructure Appliance only)
+      soRecoveryToken: '', // optional GUID; never saved in a configuration file
       activeTab: 'user-data'
     };
 
@@ -1077,12 +1079,17 @@ footer p + p { margin-top: 6px; }
       return btoa(binary);
     }
 
+    // cloud-init needs an instance-id in meta-data. The short hostname is used when
+    // there is one, otherwise this random id, generated once per page load.
+    const FALLBACK_INSTANCE_ID = 'vsa-' + Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
+
     function generateSeedArtifacts() {
       const files = [];
 
       // 1. meta-data (always required; 0-byte empty if hostname blank)
       const trimmedHost = state.hostname.trim();
-      const metaDataContent = trimmedHost ? `local-hostname: ${trimmedHost}\n` : '';
+      const instanceId = trimmedHost.split('.')[0] || FALLBACK_INSTANCE_ID;
+      const metaDataContent = `instance-id: ${instanceId}\n` + (trimmedHost ? `local-hostname: ${trimmedHost}\n` : '');
       files.push({
         name: 'meta-data',
         content: metaDataContent,
@@ -1102,50 +1109,21 @@ footer p + p { margin-top: 6px; }
         const ipClean = state.ipv4Cidr.trim() || '10.0.0.50/24';
         const gwClean = state.gatewayIp.trim() || '10.0.0.1';
 
-        if (state.nicMatchMode === 'iface') {
-          const ifaceClean = state.ifaceName.trim() || 'eth0';
-          networkConfigContent =
-            `version: 2\n` +
-            `ethernets:\n` +
-            `  ${ifaceClean}:\n` +
-            `    dhcp4: false\n` +
-            `    addresses: ["${ipClean}"]\n` +
-            `    routes:\n` +
-            `      - to: 0.0.0.0/0\n` +
-            `        via: ${gwClean}\n` +
-            `    nameservers:\n` +
-            `      addresses: ${dnsFormatted}\n`;
-        } else if (state.nicMatchMode === 'wildcard') {
-          networkConfigContent =
-            `version: 2\n` +
-            `ethernets:\n` +
-            `  id0:\n` +
-            `    match:\n` +
-            `      name: "e*"\n` +
-            `    dhcp4: false\n` +
-            `    addresses: ["${ipClean}"]\n` +
-            `    routes:\n` +
-            `      - to: 0.0.0.0/0\n` +
-            `        via: ${gwClean}\n` +
-            `    nameservers:\n` +
-            `      addresses: ${dnsFormatted}\n`;
-        } else {
-          const macClean = state.nicMac.trim();
-          macIsValid = isValidMacAddress(macClean);
-          networkConfigContent =
-            `version: 2\n` +
-            `ethernets:\n` +
-            `  nic0:\n` +
-            `    match:\n` +
-            `      macaddress: "${macClean || '00:50:56:aa:bb:cc'}"\n` +
-            `    dhcp4: false\n` +
-            `    addresses: ["${ipClean}"]\n` +
-            `    routes:\n` +
-            `      - to: 0.0.0.0/0\n` +
-            `        via: ${gwClean}\n` +
-            `    nameservers:\n` +
-            `      addresses: ${dnsFormatted}\n`;
-        }
+        const macClean = state.nicMac.trim().toLowerCase().replace(/-/g, ':');
+        macIsValid = isValidMacAddress(macClean);
+        networkConfigContent =
+          `version: 2\n` +
+          `ethernets:\n` +
+          `  nic0:\n` +
+          `    match:\n` +
+          `      macaddress: "${macClean}"\n` +
+          `    dhcp4: false\n` +
+          `    addresses: ["${ipClean}"]\n` +
+          `    routes:\n` +
+          `      - to: 0.0.0.0/0\n` +
+          `        via: ${gwClean}\n` +
+          `    nameservers:\n` +
+          `      addresses: ${dnsFormatted}\n`;
       }
       files.push({
         name: 'network-config',
@@ -1154,7 +1132,19 @@ footer p + p { margin-top: 6px; }
       });
 
       // 3. user-data (always required; YAML wrapper + indented JSON payload)
-      let initObj = {
+      const isVia = state.targetRole === 'via-iso';
+      const isVbr = state.targetRole === 'vbr-iso' || state.targetRole === 'vbr-ova';
+      let initObj = {};
+      if (isVia) {
+        // Infrastructure Appliance only: which role the appliance takes.
+        initObj.applianceRole = state.viaRole === 'veeam-lhr'
+          ? { role: 'veeam-lhr' }
+          : state.viaRole === 'vbproxy-iscsi'
+          ? { role: 'vbproxy', iSCSI: true }
+          : { role: 'vbproxy' };
+      }
+      initObj = {
+        ...initObj,
         veeamadmin: {
           password: state.adminPassword,
           isMfaEnabled: Boolean(state.adminMfa)
@@ -1163,7 +1153,8 @@ footer p + p { margin-top: 6px; }
           ? {
               isEnabled: true,
               password: state.soPassword,
-              isMfaEnabled: Boolean(state.soMfa)
+              isMfaEnabled: Boolean(state.soMfa),
+              ...(state.soRecoveryToken.trim() ? { recoveryToken: state.soRecoveryToken.trim() } : {})
             }
           : {
               isEnabled: false
@@ -1183,7 +1174,7 @@ footer p + p { margin-top: 6px; }
       }
 
       const cleanLicenseB64 = state.vbrLicenseBase64.replace(/\s+/g, '');
-      if (cleanLicenseB64) {
+      if (cleanLicenseB64 && isVbr) {
         initObj.vbrLicense = {
           licenseBase64: cleanLicenseB64
         };
@@ -1223,8 +1214,10 @@ footer p + p { margin-top: 6px; }
         .map((line) => `      ${line}`)
         .join('\n');
 
+      const tz = state.timezone.trim();
       const userDataContent =
         `#cloud-config\n` +
+        (tz ? `timezone: ${tz}\n` : '') +
         `write_files:\n` +
         `  - path: /opt/veeam/hostmanager/veeamhostmanager-init.cfg\n` +
         `    permissions: '0600'\n` +
@@ -1238,10 +1231,10 @@ footer p + p { margin-top: 6px; }
         included: true
       });
 
-      // 4. Stage 1 autoinstall JSON (included for ISO roles, omitted for OVA or GuestInfo mode)
+      // 4. Stage 1 autoinstall JSON (written for installer ISO roles, omitted for the OVA)
       let autoinstallFileName = 'veeam-vbr-autoinstall.json';
       let includeAutoinstall = true;
-      if (state.deliveryMode === 'guestinfo' || state.targetRole === 'vbr-ova') {
+      if (state.targetRole === 'vbr-ova') {
         includeAutoinstall = false;
       } else if (state.targetRole === 'em-iso') {
         autoinstallFileName = 'veeam-em-autoinstall.json';
@@ -1254,7 +1247,7 @@ footer p + p { margin-top: 6px; }
         const autoObj = {
           install_mode: state.installMode
         };
-        if (state.targetRole === 'via-iso') {
+        if (isVia) {
           autoObj.is_singledisk = Boolean(state.isSingleDisk);
         }
         autoinstallContent = `${JSON.stringify(autoObj)}\n`;
@@ -1369,8 +1362,10 @@ footer p + p { margin-top: 6px; }
     // File panes: one per generated file, sitting beside the inputs that write it.
     // The preview hides password values until asked. Copy and Save always use the real text.
     let showSecrets = false;
-    const maskSecrets = (text) => text.replace(/("password":\s*")(?:[^"\\]|\\.)*(")/g, '$1\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022$2');
-    const GUESTINFO_KEYS = { 'user-data': 'guestinfo.userdata', 'meta-data': 'guestinfo.metadata', 'network-config': 'guestinfo.network' };
+    const maskSecrets = (text) => text.replace(/("(?:password|recoveryToken|mfaSecretKey|oneTimePassword|kerberosTicketBase64)":\s*")(?:[^"\\]|\\.)*(")/g, '$1\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022$2');
+    // cloud-init's VMware datasource has no key for network settings. They travel inside
+    // guestinfo.metadata, under a top-level `network` key.
+    const GUESTINFO_KEYS = { 'user-data': 'guestinfo.userdata', 'meta-data': 'guestinfo.metadata' };
     const filePanes = {};
     document.querySelectorAll('.file[data-file]').forEach((el) => {
       const key = el.getAttribute('data-file');
@@ -1417,26 +1412,29 @@ footer p + p { margin-top: 6px; }
     // One view model per file: what it is called, whether it is written, and why not.
     function describeFiles(a) {
       const gi = state.deliveryMode === 'guestinfo';
+      const netInMeta = gi && a.includeNetworkConfig && Boolean(a.networkConfigContent);
+      const indented = a.networkConfigContent.replace(/\n$/, '').split('\n').map((line) => `  ${line}`).join('\n');
       return {
         autoinstall: {
           fileName: a.autoinstallFileName,
           included: a.includeAutoinstall,
           content: a.autoinstallContent,
-          why: gi
-            ? 'Not used. Guestinfo keys are only read at first boot.'
-            : 'Not written. The OVA already has the operating system installed.'
+          note: gi ? 'goes on the Stage 1 disc, not in guestinfo' : '',
+          why: 'Not written. The OVA already has the operating system installed.'
         },
         'meta-data': {
           fileName: 'meta-data',
-          included: gi ? Boolean(a.metaDataContent) : true,
-          content: a.metaDataContent,
-          why: 'No key is set. The appliance keeps its generated hostname.'
+          included: true,
+          content: netInMeta ? `${a.metaDataContent}network:\n${indented}\n` : a.metaDataContent,
+          note: netInMeta ? 'meta-data with the network settings, sent as Base64' : ''
         },
         'network-config': {
           fileName: 'network-config',
-          included: a.includeNetworkConfig,
+          included: !gi && a.includeNetworkConfig,
           content: a.networkConfigContent,
-          why: gi ? 'No key is set. The appliance uses DHCP.' : 'Not written. The appliance uses DHCP.'
+          why: netInMeta
+            ? 'No separate key. The network settings are sent inside guestinfo.metadata.'
+            : gi ? 'Nothing is sent. The appliance uses DHCP.' : 'Not written. The appliance uses DHCP.'
         },
         'user-data': { fileName: 'user-data', included: true, content: a.userDataContent, why: '' }
       };
@@ -1467,17 +1465,11 @@ footer p + p { margin-top: 6px; }
 
       const host = state.hostname.trim();
       const shortHost = host.split('.')[0] || '';
-      if (!host) set('hostnameStatus', 'Hostname', 'Left blank, so the appliance keeps its generated hostname.');
+      if (!host) set('hostnameStatus', 'Hostname', 'Left blank, so no hostname is set and the appliance keeps its generated one.');
       else if (!isHostName(host)) set('hostnameStatus', 'Hostname', 'Use letters, digits and hyphens, with dots between the parts.', 'bad');
       else if (shortHost.length > 15) set('hostnameStatus', 'Hostname', `"${shortHost}" is ${shortHost.length} characters. Short names over 15 can break Active Directory and NetBIOS domain joins.`, 'warn');
 
       if (state.netMode === 'static') {
-        if (state.nicMatchMode === 'iface') {
-          const iface = state.ifaceName.trim();
-          if (!iface) set('ifaceStatus', 'Interface name', 'Left blank, so eth0 is used.');
-          else if (!/^[^\s\/]{1,15}$/.test(iface)) set('ifaceStatus', 'Interface name', 'Up to 15 characters, with no spaces or slashes.', 'bad');
-        }
-
         let net = null;
         const cidr = state.ipv4Cidr.trim();
         const parts = cidr.split('/');
@@ -1507,13 +1499,38 @@ footer p + p { margin-top: 6px; }
         else if (badDns) set('dnsStatus', 'DNS servers', `"${badDns}" is not an IP address.`, 'bad');
       }
 
+      const tz = state.timezone.trim();
+      if (!tz) set('tzStatus', 'Time zone', 'Left blank, so the appliance stays on UTC.');
+      else if (KNOWN_TIMEZONES ? !KNOWN_TIMEZONES.has(tz) : !/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(tz)) set('tzStatus', 'Time zone', 'Use a region and city name, like Europe/London, or UTC.', 'bad');
+
+      const token = state.soRecoveryToken.trim();
+      if (state.soEnabled && token && !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(token)) {
+        set('tokenStatus', 'Recovery token', 'Needs the GUID form, 8-4-4-4-12 hex characters. Generate fills one in.', 'bad');
+      } else if (state.soEnabled && token) {
+        set('tokenStatus', 'Recovery token', 'Keep a copy somewhere safe. It is not saved with a configuration.');
+      }
+
       const ntp = splitList(state.ntpServers);
       const badNtp = ntp.find((n) => ipv4ToInt(n) === null && !looksLikeIpv6(n) && !isHostName(n));
       if (!ntp.length) set('ntpStatus', 'NTP servers', 'Left blank, so no time servers are set.');
       else if (badNtp) set('ntpStatus', 'NTP servers', `"${badNtp}" is not a hostname or IP address.`, 'bad');
       return out;
     }
-    const FIELD_STATUS_IDS = ['hostnameStatus', 'ifaceStatus', 'cidrStatus', 'gatewayStatus', 'dnsStatus', 'ntpStatus'];
+    const FIELD_STATUS_IDS = ['hostnameStatus', 'cidrStatus', 'gatewayStatus', 'dnsStatus', 'ntpStatus', 'tzStatus', 'tokenStatus'];
+    let KNOWN_TIMEZONES = null;
+    try {
+      KNOWN_TIMEZONES = new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
+      $('tzList').innerHTML = [...KNOWN_TIMEZONES].map((z) => `<option value="${z}"></option>`).join('');
+    } catch (err) { /* older browsers: fall back to a format check */ }
+    // Sections Veeam documents for the answer file. Anything else may make setup reject the file.
+    const KNOWN_SECTIONS = ['applianceRole', 'veeamadmin', 'veeamso', 'ntp', 'domain', 'users', 'highAvailability', 'externalManagersInstallation', 'vbrLicense'];
+    function unknownOverrideSection() {
+      try {
+        const parsed = JSON.parse(state.advancedJsonOverride);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return Object.keys(parsed).find((k) => !KNOWN_SECTIONS.includes(k)) || '';
+      } catch (err) { /* reported as a syntax problem elsewhere */ }
+      return '';
+    }
 
     function collectProblems(a) {
       const problems = [];
@@ -1522,7 +1539,11 @@ footer p + p { margin-top: 6px; }
       }
       if (!a.adminPwCheck.valid) problems.push(`veeamadmin password: ${a.adminPwCheck.reason}`);
       if (!a.soPwCheck.valid) problems.push(`veeamso password: ${a.soPwCheck.reason}`);
-      if (!a.macIsValid) problems.push('The MAC address needs six pairs, like 00:50:56:aa:bb:cc.');
+      if (state.soEnabled && state.adminPassword && state.adminPassword === state.soPassword) problems.push('veeamadmin and veeamso need different passwords.');
+      if (state.targetRole === 'via-iso' && state.viaRole === 'veeam-lhr' && !state.soEnabled && !state.adminMfa) {
+        problems.push('A Hardened Repository without the security officer needs multi-factor sign-in on veeamadmin.');
+      }
+      if (!a.macIsValid) problems.push(state.nicMac.trim() ? 'MAC address: needs six pairs, like 00:50:56:aa:bb:cc.' : 'MAC address: enter the adapter\'s MAC from the VM settings, or switch to DHCP.');
       if (!a.jsonIsValid) {
         problems.push(
           a.unknownTopLevelKey
@@ -1588,24 +1609,28 @@ footer p + p { margin-top: 6px; }
     function renderAll() {
       const a = generateSeedArtifacts();
       const gi = state.deliveryMode === 'guestinfo';
-      const isOva = gi || state.targetRole === 'vbr-ova';
-      const isVia = !gi && state.targetRole === 'via-iso';
+      const isOva = state.targetRole === 'vbr-ova';
+      const isVia = state.targetRole === 'via-iso';
+      const isVbr = state.targetRole === 'vbr-iso' || isOva;
       const files = describeFiles(a);
       const problems = collectProblems(a);
       const allValid = problems.length === 0;
 
       // Setup
       $('deliveryHint').textContent = gi
-        ? 'Base64 keys for a vSphere OVA. Nothing to mount.'
+        ? 'Base64 keys in the VM advanced settings. vSphere only, and it covers Stage 2.'
         : 'A small CD image. Works for ISO installs, bare metal, Hyper-V, KVM and OVA.';
-      $('roleField').hidden = gi;
-      $('guestinfoRoleNotice').hidden = !gi;
+      $('viaRoleField').hidden = !isVia;
+      $('licenseField').hidden = !isVbr;
+      $('licenseNotApplicable').hidden = isVbr;
       $('isoOutputPanel').hidden = gi;
       $('guestinfoOutputPanel').hidden = !gi;
 
       // Stage 1
       $('stage1Lede').innerHTML = isOva
         ? 'Skipped. An OVA arrives with the operating system already installed.'
+        : gi
+        ? `The installer reads <code>${escapeHtml(a.autoinstallFileName)}</code> from a seed disc and installs without prompting. Guestinfo can't carry this stage, so it still needs a small disc.`
         : `The installer reads <code>${escapeHtml(a.autoinstallFileName)}</code> from the seed disc and installs without prompting.`;
       $('stage1Inputs').hidden = isOva;
       $('stage1Skipped').hidden = !isOva;
@@ -1624,10 +1649,7 @@ footer p + p { margin-top: 6px; }
       const isStatic = state.netMode === 'static';
       $('dhcpNotice').hidden = isStatic;
       $('staticNetFields').hidden = !isStatic;
-      $('ifaceMatchGroup').hidden = state.nicMatchMode !== 'iface';
-      $('wildcardMatchGroup').hidden = state.nicMatchMode !== 'wildcard';
-      $('macMatchGroup').hidden = state.nicMatchMode !== 'mac';
-      setStatus($('macValidationStatus'), a.macIsValid ? 'Valid MAC address' : 'Needs six pairs, like 00:50:56:aa:bb:cc', a.macIsValid ? 'ok' : 'bad');
+      setStatus($('macValidationStatus'), a.macIsValid ? 'Valid MAC address' : state.nicMac.trim() ? 'Needs six pairs, like 00:50:56:aa:bb:cc' : 'Required for a static address', a.macIsValid ? 'ok' : 'bad');
 
       // Accounts
       setStatus($('adminPwStigStatus'), a.adminPwCheck.reason, a.adminPwCheck.valid ? 'ok' : 'bad');
@@ -1649,6 +1671,8 @@ footer p + p { margin-top: 6px; }
         setStatus($('overrideJsonStatus'), '', '');
       } else if (a.unknownTopLevelKey) {
         setStatus($('overrideJsonStatus'), `Unknown record: "${a.unknownTopLevelKey}"`, 'bad');
+      } else if (a.overrideParseOk && unknownOverrideSection()) {
+        setStatus($('overrideJsonStatus'), `"${unknownOverrideSection()}" isn't a section Veeam documents. Setup may reject a file with unknown keys.`, 'warn');
       } else if (a.overrideParseOk) {
         setStatus($('overrideJsonStatus'), 'Valid JSON', 'ok');
       } else {
@@ -1668,7 +1692,7 @@ footer p + p { margin-top: 6px; }
         pane.b64.hidden = !(view.included && giKey);
         if (view.included) {
           const bytes = byteLength(view.content);
-          pane.note.textContent = giKey ? `${view.fileName}, sent as Base64` : `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`;
+          pane.note.textContent = gi && view.note ? view.note : giKey ? `${view.fileName}, sent as Base64` : `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`;
           const shown = key === 'user-data' && !showSecrets ? maskSecrets(view.content) : view.content;
           pane.pre.textContent = shown || '(empty file)';
         } else {
@@ -1699,10 +1723,25 @@ footer p + p { margin-top: 6px; }
           })
           .join('');
       } else {
+        $('giSub').textContent = isOva
+          ? 'Base64 values for the VM advanced configuration. No disc to mount.'
+          : 'Base64 values for the VM advanced configuration. Stage 1 still needs a small seed disc.';
+        $('downloadStage1Btn').hidden = isOva;
+        $('downloadStage1Btn').disabled = !allValid;
+        const addKeys = 'Open Edit Settings, then Advanced Parameters, and add each key with its value. Or run the PowerCLI commands, after changing the VM name on the first line.';
+        $('giSteps').innerHTML = isOva
+          ? '<li>Import the OVA and keep it powered off. For a static address, copy the adapter MAC into this page before you copy the keys.</li>' +
+            `<li>${addKeys}</li>` +
+            '<li>Power on. The first boot applies your settings.</li>' +
+            '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys and power it back on. The user data key holds the passwords in a form anyone can decode.</li>'
+          : '<li>Give the VM <strong>UEFI</strong> firmware. Attach the Veeam installer ISO to the first CD/DVD drive and the Stage 1 <code>cidata.iso</code> to a second one on a SATA or IDE controller. For a static address, copy the adapter MAC into this page before you copy the keys.</li>' +
+            `<li>${addKeys}</li>` +
+            '<li>Power on. Stage 1 installs the operating system, the VM reboots, and Stage 2 applies your settings.</li>' +
+            '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys, detach <code>cidata.iso</code> and power it back on. The user data key holds the passwords in a form anyone can decode.</li>';
         // Guestinfo keys
         const list = $('guestinfoKeys');
         list.innerHTML = '';
-        for (const key of ['user-data', 'meta-data', 'network-config']) {
+        for (const key of ['user-data', 'meta-data']) {
           const view = files[key];
           if (!view.included) continue;
           const giKey = GUESTINFO_KEYS[key];
@@ -1710,7 +1749,10 @@ footer p + p { margin-top: 6px; }
           const enc = document.createElement('li');
           enc.innerHTML = `<span class="k">${giKey}.encoding</span><span class="val">base64</span>`;
           const val = document.createElement('li');
-          val.innerHTML = `<span class="k">${giKey}</span><span class="val">${escapeHtml(b64)}</span><button type="button" class="btn small">Copy value</button>`;
+          const holds = key === 'user-data'
+            ? 'accounts and answer file'
+            : a.includeNetworkConfig ? 'instance ID, hostname and static network settings' : 'instance ID and hostname';
+          val.innerHTML = `<span class="k">${giKey} <span class="holds">holds the ${holds}</span></span><span class="val">${escapeHtml(b64)}</span><button type="button" class="btn small">Copy value</button>`;
           val.querySelector('button').addEventListener('click', () => {
             if (!allValid) showToast('Copied, but fix the listed problems before you deploy.', 'warning');
             copyTextToClipboard(b64, `Copied ${giKey}.`);
@@ -1754,7 +1796,6 @@ footer p + p { margin-top: 6px; }
     bindRadios('installMode', 'installMode');
     bindRadios('netMode', 'netMode');
     bindText('hostnameInput', 'hostname');
-    bindText('ifaceName', 'ifaceName');
     bindText('nicMac', 'nicMac');
     bindText('ipv4Cidr', 'ipv4Cidr');
     bindText('gatewayIp', 'gatewayIp');
@@ -1764,6 +1805,8 @@ footer p + p { margin-top: 6px; }
     bindText('ntpServers', 'ntpServers');
     bindText('vbrLicenseBase64', 'vbrLicenseBase64', () => { state.licenseFileName = ''; });
     bindText('advancedJsonOverride', 'advancedJsonOverride');
+    bindText('timezone', 'timezone');
+    bindText('soRecoveryToken', 'soRecoveryToken');
     bindCheck('isSingleDisk', 'isSingleDisk');
     bindCheck('adminMfaToggle', 'adminMfa');
     bindCheck('soEnabledToggle', 'soEnabled');
@@ -1771,17 +1814,9 @@ footer p + p { margin-top: 6px; }
     bindCheck('ntpRunSync', 'ntpRunSync');
     bindCheck('ntpStrict', 'ntpStrict');
 
-    syncers.push(() => { $('targetRole').value = state.targetRole; $('nicMatchMode').value = state.nicMatchMode; });
+    syncers.push(() => { $('targetRole').value = state.targetRole; $('viaRole').value = state.viaRole; });
+    $('viaRole').addEventListener('change', (e) => { state.viaRole = e.target.value; renderAll(); });
     $('targetRole').addEventListener('change', (e) => { state.targetRole = e.target.value; renderAll(); });
-    $('nicMatchMode').addEventListener('change', (e) => { state.nicMatchMode = e.target.value; renderAll(); });
-
-    document.querySelectorAll('[data-iface-pick]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.ifaceName = btn.getAttribute('data-iface-pick');
-        $('ifaceName').value = state.ifaceName;
-        renderAll();
-      });
-    });
 
     document.querySelectorAll('[data-toggle-pw]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1794,7 +1829,8 @@ footer p + p { margin-top: 6px; }
     document.querySelectorAll('[data-copy-pw]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-copy-pw');
-        copyTextToClipboard(state[id], `Copied the ${id === 'adminPassword' ? 'veeamadmin' : 'veeamso'} password.`);
+        const what = { adminPassword: 'veeamadmin password', soPassword: 'veeamso password', soRecoveryToken: 'recovery token' }[id];
+        copyTextToClipboard(state[id], `Copied the ${what}.`);
       });
     });
     document.querySelectorAll('[data-gen-pw]').forEach((btn) => {
@@ -1805,6 +1841,34 @@ footer p + p { margin-top: 6px; }
         renderAll();
         showToast(`Generated a new ${id === 'adminPassword' ? 'veeamadmin' : 'veeamso'} password.`);
       });
+    });
+
+    $('genTokenBtn').addEventListener('click', () => {
+      const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0'));
+      hex[6] = '4' + hex[6][1];
+      hex[8] = '89ab'[parseInt(hex[8][0], 16) % 4] + hex[8][1];
+      const h = hex.join('');
+      state.soRecoveryToken = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+      $('soRecoveryToken').value = state.soRecoveryToken;
+      renderAll();
+      showToast('Generated a recovery token. Keep a copy somewhere safe.');
+    });
+
+    $('downloadStage1Btn').addEventListener('click', () => {
+      const a = generateSeedArtifacts();
+      const problems = collectProblems(a);
+      if (problems.length) {
+        showToast(`Can't build yet. ${problems[0]}`, 'error');
+        return;
+      }
+      try {
+        const stage1 = [{ name: a.autoinstallFileName, content: a.autoinstallContent }];
+        triggerFileDownload(buildIso9660(stage1, 'CIDATA'), 'cidata.iso');
+        showToast('Downloaded cidata.iso with the Stage 1 file only.');
+      } catch (err) {
+        console.error(err);
+        showToast(`The disc image couldn't be built: ${err.message}`, 'error');
+      }
     });
 
     $('chooseLicenseBtn').addEventListener('click', () => $('licenseFileInput').click());
@@ -1835,18 +1899,12 @@ footer p + p { margin-top: 6px; }
 
     $('copyPowerCliBtn').addEventListener('click', () => {
       const a = generateSeedArtifacts();
-      const lines = [
-        `$vm = Get-VM -Name "YOUR-VEEAM-OVA-VM"`,
-        `$vm | New-AdvancedSetting -Name "guestinfo.userdata.encoding" -Value "base64" -Confirm:$false -Force`,
-        `$vm | New-AdvancedSetting -Name "guestinfo.userdata" -Value "${utf8ToBase64(a.userDataContent)}" -Confirm:$false -Force`
-      ];
-      if (a.metaDataContent) {
-        lines.push(`$vm | New-AdvancedSetting -Name "guestinfo.metadata.encoding" -Value "base64" -Confirm:$false -Force`);
-        lines.push(`$vm | New-AdvancedSetting -Name "guestinfo.metadata" -Value "${utf8ToBase64(a.metaDataContent)}" -Confirm:$false -Force`);
-      }
-      if (a.includeNetworkConfig && a.networkConfigContent) {
-        lines.push(`$vm | New-AdvancedSetting -Name "guestinfo.network.encoding" -Value "base64" -Confirm:$false -Force`);
-        lines.push(`$vm | New-AdvancedSetting -Name "guestinfo.network" -Value "${utf8ToBase64(a.networkConfigContent)}" -Confirm:$false -Force`);
+      const files = describeFiles(a);
+      const lines = [`$vm = Get-VM -Name "YOUR-VEEAM-VM"`];
+      for (const key of ['user-data', 'meta-data']) {
+        const giKey = GUESTINFO_KEYS[key];
+        lines.push(`$vm | New-AdvancedSetting -Name "${giKey}.encoding" -Value "base64" -Confirm:$false -Force`);
+        lines.push(`$vm | New-AdvancedSetting -Name "${giKey}" -Value "${utf8ToBase64(files[key].content)}" -Confirm:$false -Force`);
       }
       if (collectProblems(a).length) showToast('Copied, but fix the listed problems before you deploy.', 'warning');
       copyTextToClipboard(lines.join('\n'), 'Copied the PowerCLI commands.');
@@ -1878,8 +1936,6 @@ footer p + p { margin-top: 6px; }
       isSingleDisk: 'boolean',
       hostname: 'string',
       netMode: ['dhcp', 'static'],
-      nicMatchMode: ['iface', 'wildcard', 'mac'],
-      ifaceName: 'string',
       nicMac: 'string',
       ipv4Cidr: 'string',
       gatewayIp: 'string',
@@ -1890,16 +1946,18 @@ footer p + p { margin-top: 6px; }
       ntpServers: 'string',
       ntpRunSync: 'boolean',
       ntpStrict: 'boolean',
-      advancedJsonOverride: 'string'
+      advancedJsonOverride: 'string',
+      timezone: 'string',
+      viaRole: ['vbproxy', 'vbproxy-iscsi', 'veeam-lhr']
     };
 
     const LOCK_GROUPS = [
-      { key: 'setup', label: 'Delivery and appliance', sel: 'input[name="deliveryMode"], #targetRole' },
+      { key: 'setup', label: 'Delivery and appliance', sel: 'input[name="deliveryMode"], #targetRole, #viaRole' },
       { key: 'install', label: 'Install mode', sel: 'input[name="installMode"], #isSingleDisk' },
       { key: 'hostname', label: 'Hostname', sel: '#hostnameInput' },
-      { key: 'network', label: 'Network', sel: 'input[name="netMode"], #nicMatchMode, #ifaceName, #nicMac, #ipv4Cidr, #gatewayIp, #dnsServers' },
+      { key: 'network', label: 'Network', sel: 'input[name="netMode"], #nicMac, #ipv4Cidr, #gatewayIp, #dnsServers' },
       { key: 'accounts', label: 'Multi-factor and security officer', sel: '#adminMfaToggle, #soEnabledToggle, #soMfaToggle' },
-      { key: 'ntp', label: 'Time sync', sel: '#ntpServers, #ntpRunSync, #ntpStrict' },
+      { key: 'ntp', label: 'Time zone and time sync', sel: '#timezone, #ntpServers, #ntpRunSync, #ntpStrict' },
       { key: 'override', label: 'JSON override', sel: '#advancedJsonOverride' }
     ];
     $('lockGroupList').innerHTML = LOCK_GROUPS.map(
@@ -1919,7 +1977,6 @@ footer p + p { margin-top: 6px; }
           if (el.disabled) count++;
         });
       }
-      document.querySelectorAll('[data-iface-pick]').forEach((el) => { el.disabled = $('ifaceName').disabled; });
       $('bannerLock').hidden = count === 0;
       return count > 0;
     }

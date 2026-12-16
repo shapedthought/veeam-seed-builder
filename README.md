@@ -2,7 +2,9 @@
 
 A single web page that builds the answer files for an unattended Veeam v13.2
 appliance install. It produces either a `cidata.iso` seed disc or the Base64
-`guestinfo` keys for a vSphere OVA.
+`guestinfo` keys for a vSphere VM. It covers Backup & Replication (installer ISO
+or OVA), Enterprise Manager, and the Infrastructure Appliance with its three
+roles.
 
 **Unofficial.** This is a community tool. It is not a Veeam product, and Veeam
 Software does not endorse or support it. Check the generated files before you
@@ -23,17 +25,27 @@ the hosted copy sends a content security policy that blocks them outright (see
 | File | When | Contents |
 | --- | --- | --- |
 | `veeam-vbr-autoinstall.json`, `veeam-em-autoinstall.json` or `veeam-proxy-autoinstall.json` | Installer ISO roles | Stage 1 install mode |
-| `meta-data` | Always on a seed disc | Hostname |
-| `network-config` | Static addressing | Address, gateway, DNS |
-| `user-data` | Always | Accounts, multi-factor settings, NTP, license |
+| `meta-data` | Always | Instance ID and hostname. With guestinfo it also carries the network settings |
+| `network-config` | Static addressing on a seed disc | Address, gateway, DNS |
+| `user-data` | Always | Time zone, appliance role, accounts, multi-factor settings, recovery token, NTP, license |
 
 The seed disc is an ISO9660 image with Joliet and Rock Ridge extensions and the
 volume label `CIDATA`, built in JavaScript in the page.
 
+With guestinfo, Stage 2 travels in four VM advanced parameters
+(`guestinfo.userdata`, `guestinfo.metadata` and an `.encoding` entry for each).
+Network settings go inside the metadata. Stage 1 cannot use guestinfo, so for an
+installer ISO the page also builds a small `cidata.iso` that holds only the
+autoinstall file.
+
+Sections the page has no fields for (`domain`, `users`, `highAvailability`,
+`externalManagersInstallation`, MFA secret keys) can be added through the JSON
+override.
+
 ## Handing a configuration to someone else
 
 **Save configuration** writes a small JSON file with the settings you have
-prepared. It never includes the passwords or the license. You can add a note
+prepared. It never includes the passwords, the recovery token or the license. You can add a note
 for the person finishing the job and lock some or all of the prepared settings.
 They open the page, choose **Load configuration**, set the passwords and
 license, and build.
@@ -48,13 +60,26 @@ it is not a security control.
   characters, upper and lower case, a digit, a symbol, and no more than 4
   characters of one kind in a row.
 - The seed disc and the `guestinfo.userdata` key hold the passwords in readable
-  form. Detach and delete the disc, or remove the key, once the appliance is up.
+  form. Detach and delete the disc, or shut the VM down and remove the four
+  `guestinfo` keys, once the appliance is up.
 
 ## Deploying your own copy
 
 The site is the repository root. On Netlify, connect the repository and leave
 the build command empty. `netlify.toml` sets the publish directory and the
 security headers.
+
+## References
+
+- [Installing Veeam Software Appliance in Unattended Mode](https://helpcenter.veeam.com/docs/vbr/userguide/deployment_linux_automated_deployment.html?ver=13)
+- [Answer File Parameters, Software Appliance](https://helpcenter.veeam.com/docs/vbr/userguide/deployment_linux_silent_deploy_answer_file.html?ver=13)
+- [Answer File Parameters, Infrastructure Appliance](https://helpcenter.veeam.com/docs/vbr/userguide/linux_infrastructure_appliance_answer_file.html)
+- [Veeam Software Appliance v13.2: unattended deployment](https://community.veeam.com/blogs-and-podcasts-57/veeam-software-appliance-v13-2-unattended-deployment-14427), community post
+- [cloud-init VMware datasource](https://docs.cloud-init.io/en/latest/reference/datasources/vmware.html)
+
+Related community tools: [BaptisteTellier/autodeploy](https://github.com/BaptisteTellier/autodeploy)
+customizes the appliance ISO itself with kickstart, which suits builds before
+13.2 and settings the answer file cannot reach.
 
 ## License
 
