@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Veeam v13.2 seed builder, version 1.6.1. Unofficial community tool, not a Veeam product.
+  Veeam v13.2 seed builder, version 1.6.2. Unofficial community tool, not a Veeam product.
   MIT License, Copyright (c) 2026 Edward Howard. See LICENSE.
   Embedded fonts: IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.
 -->
@@ -634,8 +634,9 @@ footer p + p { margin-top: 6px; }
           <p>The section can be keyed by the adapter's Linux name, such as <code>ens192</code>, with no MAC at all. You can prepare the settings before the VM exists, and it avoids every problem above. The costs:</p>
           <ul>
             <li><strong>It is not in Veeam's documentation.</strong> A Veeam community post describes it, but a later build could change the behaviour.</li>
-            <li><strong>You have to know the name.</strong> It comes from the virtual hardware. The first VMXNET3 adapter on VMware is normally <code>ens192</code>. That was confirmed on the 13.2 OVA with guestinfo: a static address keyed on <code>ens192</code> was applied at first boot. Hyper-V normally gives <code>eth0</code> and Proxmox VirtIO <code>ens18</code>. Second and third adapters, other adapter types and physical servers are less predictable.</li>
-            <li><strong>A wrong name fails the same silent way.</strong> Deploy one VM, check the name on the appliance console, then reuse it for identical VMs.</li>
+            <li><strong>You have to know the name, and it depends on how the VM was built.</strong> Linux names the adapter after the slot it sits in, and vSphere picks the slot from the VM's hardware layout. On 13.2 appliances the Veeam OVA came up as <code>ens192</code>, while a VM created by hand for the installer ISO came up as <code>ens34</code>, both with a VMXNET3 adapter. Hyper-V normally gives <code>eth0</code> and Proxmox VirtIO <code>ens18</code>. Second adapters and physical servers are less predictable.</li>
+            <li><strong>You cannot pin the name from the VM's advanced parameters.</strong> Adding <code>ethernet0.pciSlotNumber</code> there was tried and had no effect. Use the name the VM actually gets.</li>
+            <li><strong>A wrong name fails the same silent way.</strong> Build one test VM exactly as the others will be built, read the name from the appliance console, then reuse it for identical VMs.</li>
           </ul>
 
           <h3>More than one adapter</h3>
@@ -751,7 +752,7 @@ footer p + p { margin-top: 6px; }
   </main>
 
   <footer>
-    <p>Version 1.6.1, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.6.2, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -2058,9 +2059,11 @@ footer p + p { margin-top: 6px; }
     // Network adapters: the list is rebuilt only when adapters are added, removed or loaded,
     // so typing never loses focus.
     const MAX_ADAPTERS = 8;
-    // Likely interface names by platform and adapter position. Conventions, not Veeam documentation.
+    // Interface names by platform and adapter position. The two VMware entries are what was seen on
+    // 13.2 appliances; the others are conventions. None of this is Veeam documentation.
     const IFACE_PRESETS = {
-      'VMware VMXNET3': ['ens192', 'ens224', 'ens256'],
+      'VMware, Veeam OVA': ['ens192'],
+      'VMware, VM built by hand': ['ens34'],
       'Hyper-V': ['eth0', 'eth1', 'eth2', 'eth3'],
       'Proxmox VirtIO': ['ens18', 'ens19', 'ens20']
     };
@@ -2083,10 +2086,10 @@ footer p + p { margin-top: 6px; }
             <input id="adapterName-${i}" data-adapter="${i}" data-field="name" type="text" class="mono" style="margin-top:5px" placeholder="ens192" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.name)}" />
             <p id="nameStatus-${i}" class="status"></p>
             <div class="picks">
-              <span class="hint">Usual name for adapter ${i + 1} on</span>
+              <span class="hint">Names seen for adapter ${i + 1}:</span>
               ${Object.keys(IFACE_PRESETS).map((p) => IFACE_PRESETS[p][i] ? `<button type="button" class="btn small" data-pick-name="${i}" data-platform="${p}">${p}: <span class="mono">${IFACE_PRESETS[p][i]}</span></button>` : '').join('')}
             </div>
-            <p class="hint" style="margin-top:6px">The name comes from the virtual hardware. If it's wrong, the appliance falls back to DHCP with no error, so prove it on one VM first.</p>
+            <p class="hint" style="margin-top:6px">The name depends on how the VM was created, not only on the adapter type. If it's wrong, the appliance falls back to DHCP with no error. Build one test VM the way the rest will be built and read the name from its console.</p>
           </div>` : `
           <div class="field" style="margin-top:12px">
             <label for="adapterMac-${i}">MAC address</label>
@@ -2497,8 +2500,8 @@ footer p + p { margin-top: 6px; }
       'nic2_find_by', 'nic2_id', 'nic2_address', 'nic2_gateway', 'nic2_dns'
     ];
     const BULK_TEMPLATE_ROWS = [
-      ['example-via-01', 'via-01.example.internal', 'via-iso', 'vbproxy', 'no', 'install', 'guestinfo', 'Europe/London', 'pool.ntp.org', '', 'yes', '', '', 'name', 'ens192', '192.0.2.21/24', '192.0.2.1', '192.0.2.10', '', '', '', '', ''],
-      ['example-via-02', 'via-02.example.internal', 'via-iso', 'veeam-lhr', 'no', 'install', 'iso', 'Europe/London', 'pool.ntp.org', '', 'yes', '', 'generate', 'mac', '00:50:56:00:00:02', '192.0.2.22/24', '192.0.2.1', '192.0.2.10', 'name', 'ens224', '198.51.100.22/24', '', '']
+      ['example-via-01', 'via-01.example.internal', 'via-iso', 'vbproxy', 'no', 'install', 'guestinfo', 'Europe/London', 'pool.ntp.org', '', 'yes', '', '', 'name', 'ens34', '192.0.2.21/24', '192.0.2.1', '192.0.2.10', '', '', '', '', ''],
+      ['example-via-02', 'via-02.example.internal', 'via-iso', 'veeam-lhr', 'no', 'install', 'iso', 'Europe/London', 'pool.ntp.org', '', 'yes', '', 'generate', 'mac', '00:50:56:00:00:02', '192.0.2.22/24', '192.0.2.1', '192.0.2.10', 'mac', '00:50:56:00:00:03', '198.51.100.22/24', '', '']
     ];
     const APPLIANCE_ALIASES = { 'vbr-iso': 'vbr-iso', 'vsa-iso': 'vbr-iso', 'vbr': 'vbr-iso', 'vsa': 'vbr-iso', 'vbr-ova': 'vbr-ova', 'vsa-ova': 'vbr-ova', 'ova': 'vbr-ova', 'em-iso': 'em-iso', 'em': 'em-iso', 'via-iso': 'via-iso', 'via': 'via-iso' };
     const APPLIANCE_NAMES = { 'vbr-iso': 'Backup & Replication, installer ISO', 'vbr-ova': 'Backup & Replication, OVA', 'em-iso': 'Enterprise Manager, installer ISO', 'via-iso': 'Infrastructure Appliance, installer ISO' };
