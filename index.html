@@ -418,7 +418,7 @@ footer p + p { margin-top: 6px; }
           <p id="dhcpNotice" class="note" style="margin-top:12px" hidden>Every adapter takes its address from DHCP, so no network settings are written.</p>
 
           <div id="staticNetFields" style="margin-top:14px">
-            <p class="hint">Each adapter is found by its MAC address. Copy it from the VM settings, so the VM has to exist first. If your platform only assigns a MAC at first power-on, set a static one on the adapter.</p>
+            <p class="hint">Each adapter is found by its MAC address. Copy it from the VM settings, so the VM has to exist first. A VM you build by hand in vSphere has no MAC until its first power-on, and that first boot is the install. So set a manual MAC on the adapter first: generate one here, or type the one you chose. An imported OVA already shows its MAC.</p>
             <div id="adapterList"></div>
             <button id="addAdapterBtn" type="button" class="btn" style="margin-top:14px">Add an adapter</button>
             <p id="netStatus" class="status"></p>
@@ -1816,7 +1816,10 @@ footer p + p { margin-top: 6px; }
             ${many ? `<button type="button" class="btn small" data-remove-adapter="${i}">Remove</button>` : ''}
           </div>
           <label for="adapterMac-${i}">MAC address</label>
-          <input id="adapterMac-${i}" data-adapter="${i}" data-field="mac" type="text" class="mono" style="margin-top:5px" placeholder="00:50:56:aa:bb:cc" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.mac)}" />
+          <div class="pwrow" style="margin-top:5px">
+            <input id="adapterMac-${i}" data-adapter="${i}" data-field="mac" type="text" class="mono" placeholder="00:50:56:aa:bb:cc" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.mac)}" />
+            <button type="button" class="btn" data-gen-mac="${i}">Generate for VMware</button>
+          </div>
           <p id="macStatus-${i}" class="status"></p>
           <div class="grid3">
             <div>
@@ -1846,6 +1849,17 @@ footer p + p { margin-top: 6px; }
       renderAll();
     });
     $('adapterList').addEventListener('click', (e) => {
+      const gen = e.target.getAttribute && e.target.getAttribute('data-gen-mac');
+      if (gen !== null && gen !== undefined) {
+        // A random address in the range vSphere accepts for manual MACs: 00:50:56:00:00:00 to 00:50:56:3f:ff:ff.
+        const r = crypto.getRandomValues(new Uint8Array(3));
+        const mac = ['00', '50', '56', (r[0] & 0x3f).toString(16).padStart(2, '0'), r[1].toString(16).padStart(2, '0'), r[2].toString(16).padStart(2, '0')].join(':');
+        state.adapters[Number(gen)].mac = mac;
+        $(`adapterMac-${gen}`).value = mac;
+        renderAll();
+        showToast(`Generated ${mac}. Set the same address on the VM's adapter as a manual MAC.`);
+        return;
+      }
       const i = e.target.getAttribute && e.target.getAttribute('data-remove-adapter');
       if (i === null || i === undefined) return;
       state.adapters.splice(Number(i), 1);
