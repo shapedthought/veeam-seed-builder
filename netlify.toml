@@ -1,0 +1,14 @@
+# Static site: the whole app is index.html. No build step.
+[build]
+  publish = "."
+
+# The page makes no network requests. This policy makes the browser enforce that:
+# nothing may be fetched, posted or loaded from anywhere, including this host.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
