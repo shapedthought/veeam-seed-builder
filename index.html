@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Veeam v13.2 seed builder. Unofficial community tool, not a Veeam product.
+  Veeam v13.2 seed builder, version 1.4. Unofficial community tool, not a Veeam product.
   MIT License, Copyright (c) 2026 Edward Howard. See LICENSE.
   Embedded fonts: IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.
 -->
@@ -135,8 +135,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); width:
 .lock-groups .check + .check { margin-top: 0; }
 
 .note { font-size: 14px; color: var(--muted); }
-.warn { margin-top: 14px; padding: 10px 12px; background: var(--amber-wash); border-left: 3px solid var(--amber); font-size: 14px; }
-.warn strong { color: var(--amber); }
+.warn:not(.status) { margin-top: 14px; padding: 10px 12px; background: var(--amber-wash); border-left: 3px solid var(--amber); font-size: 14px; }
+.warn:not(.status) strong { color: var(--amber); }
 
 /* Setup band */
 .setup { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 32px; align-items: start; padding: 18px 0 22px; border-top: 1px solid var(--rule); }
@@ -205,8 +205,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); width:
 .adapter { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--rule); }
 .adapter-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .adapter-head h4 { margin: 0; font-size: 15px; font-weight: 600; }
-.adapter .grid3 { margin-top: 12px; }
-.adapter .grid3 input { margin-top: 5px; }
+.pair-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; align-items: start; }
+.pair-fields .wide { grid-column: 1 / -1; }
+.pair-fields label { white-space: nowrap; }
+.pair-fields input { margin-top: 5px; }
 .acct { padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--rule); }
 .acct:first-of-type { padding-top: 0; margin-top: 0; border-top: 0; }
 .acct h4 { margin: 0; font-size: 15px; font-weight: 600; }
@@ -252,6 +254,7 @@ footer p + p { margin-top: 6px; }
   .disc { padding: 18px; margin: 0 -8px; }
   .file { position: static; }
   .grid3 { grid-template-columns: minmax(0, 1fr); }
+  .pair-fields { grid-template-columns: minmax(0, 1fr); }
   .map .cell { width: 11px; height: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
@@ -419,6 +422,7 @@ footer p + p { margin-top: 6px; }
 
           <div id="staticNetFields" style="margin-top:14px">
             <p class="hint">Each adapter is found by its MAC address. Copy it from the VM settings, so the VM has to exist first. A VM you build by hand in vSphere has no MAC until its first power-on, and that first boot is the install. So set a manual MAC on the adapter first: generate one here, or type the one you chose. An imported OVA already shows its MAC.</p>
+            <p class="hint" style="margin-top:6px">Only the MAC is required. Leave the address blank for DHCP on that adapter. Gateway and DNS are optional.</p>
             <div id="adapterList"></div>
             <button id="addAdapterBtn" type="button" class="btn" style="margin-top:14px">Add an adapter</button>
             <p id="netStatus" class="status"></p>
@@ -516,7 +520,7 @@ footer p + p { margin-top: 6px; }
   </main>
 
   <footer>
-    <p>Works offline. This page loads nothing from the network.</p>
+    <p>Version 1.4, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -937,11 +941,11 @@ footer p + p { margin-top: 6px; }
       targetRole: 'vbr-iso', // 'vbr-iso' | 'vbr-ova' | 'em-iso' | 'via-iso'
       installMode: 'install', // 'install' | 'reinstall'
       isSingleDisk: false,
-      hostname: 'vsa-01.lab.internal',
-      netMode: 'static', // 'dhcp' | 'static'
+      hostname: '',
+      netMode: 'dhcp', // 'dhcp' | 'static'
       // One entry per network adapter, matched by MAC address (the only method Veeam documents).
       // A blank address leaves that adapter on DHCP. Gateway and DNS are optional.
-      adapters: [{ mac: '', cidr: '10.0.0.50/24', gateway: '10.0.0.1', dns: '10.0.0.10, 1.1.1.1' }],
+      adapters: [{ mac: '', cidr: '', gateway: '', dns: '' }],
       adminPassword: generateRandomPassword(16), // fresh on every load
       adminMfa: true,
       soEnabled: true,
@@ -1208,7 +1212,6 @@ footer p + p { margin-top: 6px; }
         `write_files:\n` +
         `  - path: /opt/veeam/hostmanager/veeamhostmanager-init.cfg\n` +
         `    permissions: '0600'\n` +
-        `    owner: root:root\n` +
         `    content: |\n` +
         `${indentedJson}\n`;
 
@@ -1821,19 +1824,19 @@ footer p + p { margin-top: 6px; }
             <button type="button" class="btn" data-gen-mac="${i}">Generate for VMware</button>
           </div>
           <p id="macStatus-${i}" class="status"></p>
-          <div class="grid3">
+          <div class="pair-fields">
             <div>
-              <label for="adapterCidr-${i}">Address and prefix <span class="hint">blank for DHCP</span></label>
+              <label for="adapterCidr-${i}">Address and prefix</label>
               <input id="adapterCidr-${i}" data-adapter="${i}" data-field="cidr" type="text" class="mono" placeholder="10.0.0.50/24" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.cidr)}" />
               <p id="cidrStatus-${i}" class="status"></p>
             </div>
             <div>
-              <label for="adapterGw-${i}">Gateway <span class="hint">optional</span></label>
+              <label for="adapterGw-${i}">Gateway</label>
               <input id="adapterGw-${i}" data-adapter="${i}" data-field="gateway" type="text" class="mono" placeholder="10.0.0.1" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.gateway)}" />
               <p id="gwStatus-${i}" class="status"></p>
             </div>
-            <div>
-              <label for="adapterDns-${i}">DNS servers <span class="hint">optional</span></label>
+            <div class="wide">
+              <label for="adapterDns-${i}">DNS servers</label>
               <input id="adapterDns-${i}" data-adapter="${i}" data-field="dns" type="text" class="mono" placeholder="10.0.0.10, 1.1.1.1" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.dns)}" />
               <p id="dnsStatus-${i}" class="status"></p>
             </div>

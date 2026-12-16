@@ -77,9 +77,15 @@ security headers.
 - [Veeam Software Appliance v13.2: unattended deployment](https://community.veeam.com/blogs-and-podcasts-57/veeam-software-appliance-v13-2-unattended-deployment-14427), community post
 - [cloud-init VMware datasource](https://docs.cloud-init.io/en/latest/reference/datasources/vmware.html)
 
-Related community tools: [BaptisteTellier/autodeploy](https://github.com/BaptisteTellier/autodeploy)
-customizes the appliance ISO itself with kickstart, which suits builds before
-13.2 and settings the answer file cannot reach.
+Related community tools:
+
+- [Veeam Appliance Answer File Generator](https://github.com/tinto1970/VEEAM-pscripts/tree/main/VeeamApplianceAnswerFileGenerator)
+  by Alessandro Tinivelli ([write-up](https://blog.tinivelli.com/veeam-appliance-answer-file-generator/)).
+  Another offline, single-page generator. It goes further on accounts: MFA
+  secrets with QR codes, additional users, API keys and password hashing.
+- [BaptisteTellier/autodeploy](https://github.com/BaptisteTellier/autodeploy)
+  customizes the appliance ISO itself with kickstart, which suits builds before
+  13.2 and settings the answer file cannot reach.
 
 ## License
 
