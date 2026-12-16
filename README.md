@@ -26,7 +26,7 @@ the hosted copy sends a content security policy that blocks them outright (see
 | --- | --- | --- |
 | `veeam-vbr-autoinstall.json`, `veeam-em-autoinstall.json` or `veeam-proxy-autoinstall.json` | Installer ISO roles | Stage 1 install mode |
 | `meta-data` | Always | Instance ID and hostname. With guestinfo it also carries the network settings |
-| `network-config` | When adapters are set up, on a seed disc | One section per network adapter, matched by MAC address: address, gateway, DNS |
+| `network-config` | When adapters are set up, on a seed disc | One section per network adapter: address, gateway, DNS. Adapters are found by MAC address, which is what Veeam documents, or by interface name |
 | `user-data` | Always | Time zone, appliance role, accounts, multi-factor settings, recovery token, NTP, license |
 
 The seed disc is an ISO9660 image with Joliet and Rock Ridge extensions and the
@@ -41,6 +41,10 @@ autoinstall file.
 Sections the page has no fields for (`domain`, `users`, `highAvailability`,
 `externalManagersInstallation`, MFA secret keys) can be added through the JSON
 override.
+
+The page has a built-in guide at the bottom. It covers the two stages, each
+delivery route, the problems with matching adapters by MAC address on vSphere,
+and troubleshooting.
 
 ## Handing a configuration to someone else
 

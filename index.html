@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Veeam v13.2 seed builder, version 1.4. Unofficial community tool, not a Veeam product.
+  Veeam v13.2 seed builder, version 1.5. Unofficial community tool, not a Veeam product.
   MIT License, Copyright (c) 2026 Edward Howard. See LICENSE.
   Embedded fonts: IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.
 -->
@@ -101,6 +101,8 @@ input:disabled, select:disabled, textarea:disabled { background: transparent; co
   background: var(--field); cursor: pointer; font-size: 14px; line-height: 1.3; white-space: nowrap;
 }
 .btn:hover { border-color: var(--ink); }
+a.btn { text-decoration: none; color: inherit; }
+a { color: var(--green); }
 .btn.small { padding: 3px 9px; font-size: 13px; }
 .btn.quiet { background: transparent; }
 
@@ -205,6 +207,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); width:
 .adapter { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--rule); }
 .adapter-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .adapter-head h4 { margin: 0; font-size: 15px; font-weight: 600; }
+.picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .pair-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; align-items: start; }
 .pair-fields .wide { grid-column: 1 / -1; }
 .pair-fields label { white-space: nowrap; }
@@ -242,6 +245,15 @@ details.more > div { padding-top: 14px; }
 :root[data-theme="dark"] .toast.warning { color: #2A1A02; }
 .toast.out { opacity: 0; }
 
+.guide details { border-top: 1px solid var(--rule); padding: 12px 0; }
+.guide details:first-of-type { margin-top: 16px; }
+.guide summary { cursor: pointer; font-weight: 600; font-size: 17px; }
+.guide details > div { padding-top: 10px; max-width: 78ch; }
+.guide h3 { font-size: 15px; font-weight: 600; margin: 16px 0 4px; }
+.guide p { margin-top: 8px; }
+.guide ul, .guide ol { margin: 8px 0 0 1.3em; }
+.guide li + li { margin-top: 6px; }
+.guide pre { margin-top: 6px; padding: 8px 10px; background: var(--code); border: 1px solid var(--rule); border-radius: 4px; font-size: 13px; overflow-x: auto; white-space: pre; }
 footer { margin: 44px 0 32px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
 footer p { max-width: 90ch; }
 footer p + p { margin-top: 6px; }
@@ -270,6 +282,7 @@ footer p + p { margin-top: 6px; }
       <p class="unofficial">Unofficial. This is a community tool, not a Veeam product, and Veeam doesn't support it.</p>
     </div>
     <div class="mast-actions">
+      <a href="#guide" class="btn quiet">Guide</a>
       <button id="loadConfigBtn" type="button" class="btn">Load configuration</button>
       <button id="saveConfigBtn" type="button" class="btn">Save configuration</button>
       <button id="themeToggleBtn" type="button" class="btn quiet">Dark theme</button>
@@ -421,8 +434,7 @@ footer p + p { margin-top: 6px; }
           <p id="dhcpNotice" class="note" style="margin-top:12px" hidden>Every adapter takes its address from DHCP, so no network settings are written.</p>
 
           <div id="staticNetFields" style="margin-top:14px">
-            <p class="hint">Each adapter is found by its MAC address. Copy it from the VM settings, so the VM has to exist first. A VM you build by hand in vSphere has no MAC until its first power-on, and that first boot is the install. So set a manual MAC on the adapter first: generate one here, or type the one you chose. An imported OVA already shows its MAC.</p>
-            <p class="hint" style="margin-top:6px">Only the MAC is required. Leave the address blank for DHCP on that adapter. Gateway and DNS are optional.</p>
+            <p class="hint">Only the first field is required. Leave the address blank for DHCP on that adapter. Gateway and DNS are optional. The <a href="#guide-network">guide</a> covers how to find an adapter.</p>
             <div id="adapterList"></div>
             <button id="addAdapterBtn" type="button" class="btn" style="margin-top:14px">Add an adapter</button>
             <p id="netStatus" class="status"></p>
@@ -517,10 +529,141 @@ footer p + p { margin-top: 6px; }
         <div class="file" data-file="user-data"></div>
       </div>
     </section>
+
+    <section class="stage guide" id="guide">
+      <h2>Guide</h2>
+      <p class="lede">How the unattended install works, how to use this page, and what goes wrong most often.</p>
+
+      <details id="guide-how">
+        <summary>How an unattended install works</summary>
+        <div>
+          <p>It runs in two stages.</p>
+          <ul>
+            <li><strong>Stage 1, operating system install.</strong> Only when you install from the Veeam ISO. The installer looks for a small disc labelled <code>CIDATA</code> holding an autoinstall file, and installs without prompting. The OVA skips this stage because it is already installed.</li>
+            <li><strong>Stage 2, first boot.</strong> The appliance reads three things: <code>meta-data</code> (instance ID and hostname), <code>user-data</code> (accounts and the rest of the answer file) and, for static addressing, the network settings. It applies them and shows the sign-in screen.</li>
+          </ul>
+          <p>This page writes those files. It can put them all on one seed disc, or send the Stage 2 part through vSphere guestinfo keys.</p>
+        </div>
+      </details>
+
+      <details id="guide-routes">
+        <summary>Which route to use</summary>
+        <div>
+          <ul>
+            <li><strong>Installer ISO with a seed disc.</strong> Works on any hypervisor and on physical servers. Attach the Veeam ISO to the first CD/DVD drive and <code>cidata.iso</code> to a second one on a SATA or IDE controller. The VM must use UEFI firmware.</li>
+            <li><strong>OVA with a seed disc.</strong> Import the OVA, attach <code>cidata.iso</code> to its CD/DVD drive, power on.</li>
+            <li><strong>vSphere guestinfo.</strong> The Stage 2 settings go into four advanced parameters on the VM, so there is no Stage 2 disc. An ISO install still needs the small Stage 1 disc this page offers. An OVA needs no disc at all.</li>
+          </ul>
+          <p>Whichever route you pick, everything has to be in place before the first power-on. If the appliance boots without its files it carries on with the normal manual setup, and you have to start again.</p>
+        </div>
+      </details>
+
+      <details id="guide-network">
+        <summary>Networking, and the problems with matching on a MAC address</summary>
+        <div>
+          <p>With "DHCP everywhere" nothing is written and every adapter takes a DHCP address. With "Set up adapters" each adapter gets its own section, and the appliance has to be told which physical or virtual adapter each section belongs to. There are two ways to do that.</p>
+
+          <h3>By MAC address</h3>
+          <p>This is the only method in Veeam's documentation. It is exact, but it has practical problems on vSphere:</p>
+          <ul>
+            <li><strong>A new VM has no MAC yet.</strong> With the adapter on Automatic, vSphere assigns the MAC at the first power-on. That is true for a VM you build for the ISO and for an imported OVA. The field is empty until then.</li>
+            <li><strong>The first power-on is the deployment.</strong> You cannot boot once to read the MAC and then try again, because that boot already runs the install or the first-boot setup.</li>
+            <li><strong>So you have to set the MAC yourself first.</strong> Edit the VM, open the network adapter, switch MAC Address from Automatic to <strong>Manual</strong> and enter an address between <code>00:50:56:00:00:00</code> and <code>00:50:56:3f:ff:ff</code>. "Generate for VMware" gives you one in that range. Use the same address here and on the VM.</li>
+            <li><strong>Check that it stuck.</strong> If the type is left on Automatic, or the change is not saved, vSphere ignores what you typed and assigns its own. Confirm before powering on:
+              <pre>Get-VM "name" | Get-NetworkAdapter | Select Name, MacAddress, Type</pre></li>
+            <li><strong>A mismatch fails silently.</strong> If the MAC in the settings matches no adapter, the appliance uses DHCP on every adapter and reports no error.</li>
+          </ul>
+          <p>If you would rather let vSphere assign the MAC on an ISO build, power the VM on once with no installer ISO and no seed disc attached, then power it off and read the address. With nothing to boot from, nothing gets installed. This does not work for the OVA, which always has something to boot.</p>
+
+          <h3>By interface name</h3>
+          <p>The section can be keyed by the adapter's Linux name, such as <code>ens192</code>, with no MAC at all. You can prepare the settings before the VM exists, and it avoids every problem above. The costs:</p>
+          <ul>
+            <li><strong>It is not in Veeam's documentation.</strong> A Veeam community post describes it, but a later build could change the behaviour.</li>
+            <li><strong>You have to know the name.</strong> It comes from the virtual hardware. The first VMXNET3 adapter on VMware is normally <code>ens192</code>, and that is what the 13.2 OVA was seen to use. Hyper-V normally gives <code>eth0</code> and Proxmox VirtIO <code>ens18</code>. Second and third adapters, other adapter types and physical servers are less predictable.</li>
+            <li><strong>A wrong name fails the same silent way.</strong> Deploy one VM, check the name on the appliance console, then reuse it for identical VMs.</li>
+          </ul>
+
+          <h3>More than one adapter</h3>
+          <ul>
+            <li>Add a section per adapter. A blank address leaves that adapter on DHCP.</li>
+            <li>Put the gateway on one adapter only. Veeam's documentation does not cover more than one default gateway.</li>
+            <li>Routes to specific subnets are not part of these settings. Add them after deployment.</li>
+          </ul>
+
+          <h3>If the appliance came up on DHCP</h3>
+          <p>The network settings were rejected as a whole. Check, in this order: the VM's actual MAC against the one you entered, the interface name, then the addresses. You can correct the network afterwards in the Veeam Host Management console without redeploying.</p>
+        </div>
+      </details>
+
+      <details id="guide-guestinfo">
+        <summary>Using vSphere guestinfo</summary>
+        <div>
+          <ol>
+            <li>Create the VM, or import the OVA, and leave it powered off.</li>
+            <li>If any adapter is found by MAC, set a manual MAC on it now.</li>
+            <li>Choose "vSphere guestinfo" at the top of this page and fill in the settings.</li>
+            <li>In the VM's Edit Settings, open Advanced Parameters and add the four keys with their values, or run the PowerCLI commands after changing the VM name on the first line.</li>
+            <li>For an ISO install, also attach the Stage 1 <code>cidata.iso</code>.</li>
+            <li>Power on.</li>
+          </ol>
+          <p>There is no separate key for networking. The network settings travel inside <code>guestinfo.metadata</code>. To see what a value contains:</p>
+          <pre>[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("value"))</pre>
+        </div>
+      </details>
+
+      <details id="guide-accounts">
+        <summary>Passwords, multi-factor sign-in and the recovery token</summary>
+        <div>
+          <ul>
+            <li><strong>Passwords</strong> are generated when the page loads and stay hidden until you choose Show. Copy each into your password manager before you deploy. They need 15 or more characters with upper case, lower case, a digit and a symbol, no more than four characters of one kind in a row, and the two accounts must differ.</li>
+            <li><strong>Multi-factor sign-in</strong> is on by default. Each account enrols its authenticator the first time it signs in.</li>
+            <li><strong>The security officer</strong> is the second approver for sensitive actions. A Hardened Repository with the security officer switched off must keep multi-factor sign-in on for <code>veeamadmin</code>.</li>
+            <li><strong>The recovery token</strong> is optional. If you generate one, keep a copy, because this page never saves it.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details id="guide-handover">
+        <summary>Preparing a configuration for someone else</summary>
+        <div>
+          <ol>
+            <li>Fill in what you know, then choose "Save configuration".</li>
+            <li>Add a note if you like, and tick the lock to stop prepared settings being changed by accident. You choose which groups to lock, and fields you left empty can stay open.</li>
+            <li>Send them the file and the link to this page.</li>
+            <li>They choose "Load configuration", set the passwords, token and license, and build.</li>
+          </ol>
+          <p>The file never contains passwords, the recovery token or the license. The lock is a guard rail, not security: the recipient can switch it off.</p>
+        </div>
+      </details>
+
+      <details id="guide-after">
+        <summary>After the appliance is up</summary>
+        <div>
+          <ul>
+            <li><strong>Seed disc:</strong> detach <code>cidata.iso</code> and delete your copy. It holds the passwords in plain text, and an install-mode disc left attached can wipe the appliance on a later boot from the installer.</li>
+            <li><strong>Guestinfo:</strong> shut the VM down, remove the four <code>guestinfo</code> keys and power it back on. The values are only encoded, not encrypted.</li>
+            <li>Check the address on the console matches what you set.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details id="guide-trouble">
+        <summary>When it doesn't work</summary>
+        <div>
+          <ul>
+            <li><strong>The installer stopped and asked questions.</strong> It did not find the Stage 1 file. Check the VM uses UEFI, the seed disc is on a SATA or IDE controller and connected at power-on, and that you picked the right appliance type, since each has its own autoinstall file name.</li>
+            <li><strong>The appliance showed the manual setup wizard.</strong> It did not find its Stage 2 files. For guestinfo, check all four keys are present and spelled exactly.</li>
+            <li><strong>Setup stopped with an error on the console.</strong> The answer file was rejected. Common causes are a key Veeam does not recognise in the JSON override, the same password on both accounts, or a password that breaks the rules.</li>
+            <li><strong>It came up on DHCP.</strong> See the networking section above.</li>
+          </ul>
+          <p>This page has been checked against Veeam's documentation, but it is an unofficial tool. Try a new combination on a test VM before you rely on it.</p>
+        </div>
+      </details>
+    </section>
   </main>
 
   <footer>
-    <p>Version 1.4, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.5, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -943,9 +1086,10 @@ footer p + p { margin-top: 6px; }
       isSingleDisk: false,
       hostname: '',
       netMode: 'dhcp', // 'dhcp' | 'static'
-      // One entry per network adapter, matched by MAC address (the only method Veeam documents).
+      // One entry per network adapter. matchBy 'mac' is the method Veeam documents; 'name' keys the
+      // section by interface name instead (ens192 and so on), which needs no MAC but is undocumented.
       // A blank address leaves that adapter on DHCP. Gateway and DNS are optional.
-      adapters: [{ mac: '', cidr: '', gateway: '', dns: '' }],
+      adapters: [{ matchBy: 'mac', mac: '', name: '', cidr: '', gateway: '', dns: '' }],
       adminPassword: generateRandomPassword(16), // fresh on every load
       adminMfa: true,
       soEnabled: true,
@@ -1092,14 +1236,15 @@ footer p + p { margin-top: 6px; }
       if (includeNetworkConfig) {
         // Only the keys in Veeam's network settings table are written.
         const cleanMac = (mac) => mac.trim().toLowerCase().replace(/-/g, ':');
-        macIsValid = state.adapters.every((adapter) => isValidMacAddress(cleanMac(adapter.mac)));
+        macIsValid = state.adapters.every((adapter) => adapter.matchBy === 'name' || isValidMacAddress(cleanMac(adapter.mac)));
         networkConfigContent = `version: 2\nethernets:\n`;
         state.adapters.forEach((adapter, index) => {
           const dnsList = adapter.dns.split(',').map((s) => s.trim()).filter(Boolean);
-          networkConfigContent +=
-            `  nic${index}:\n` +
-            `    match:\n` +
-            `      macaddress: "${cleanMac(adapter.mac)}"\n`;
+          networkConfigContent += adapter.matchBy === 'name'
+            ? `  ${adapter.name.trim()}:\n`
+            : `  nic${index}:\n` +
+              `    match:\n` +
+              `      macaddress: "${cleanMac(adapter.mac)}"\n`;
           if (adapter.cidr.trim()) {
             networkConfigContent += `    addresses: ["${adapter.cidr.trim()}"]\n`;
           }
@@ -1462,18 +1607,28 @@ footer p + p { margin-top: 6px; }
       if (state.netMode === 'static') {
         const many = state.adapters.length > 1;
         const seenMacs = new Map();
+        const seenNames = new Map();
         let gateways = 0;
         let statics = 0;
         state.adapters.forEach((adapter, i) => {
           const who = (what) => (many ? `Adapter ${i + 1} ${/^[A-Z][a-z]/.test(what) ? what[0].toLowerCase() + what.slice(1) : what}` : what);
 
-          const mac = adapter.mac.trim().toLowerCase().replace(/-/g, ':');
-          if (!mac) set(`macStatus-${i}`, who('MAC address'), 'Enter the MAC address from the VM settings.', 'bad');
-          else if (!isValidMacAddress(mac)) set(`macStatus-${i}`, who('MAC address'), 'Needs six pairs, like 00:50:56:aa:bb:cc.', 'bad');
-          else if (seenMacs.has(mac)) set(`macStatus-${i}`, who('MAC address'), `Same as adapter ${seenMacs.get(mac) + 1}. Each adapter has its own.`, 'bad');
-          else {
-            seenMacs.set(mac, i);
-            set(`macStatus-${i}`, who('MAC address'), 'Valid MAC address', 'ok');
+          const byName = adapter.matchBy === 'name';
+          if (byName) {
+            const name = adapter.name.trim();
+            if (!name) set(`nameStatus-${i}`, who('Interface name'), 'Enter the interface name, such as ens192.', 'bad');
+            else if (!/^[^\s\/:]{1,15}$/.test(name)) set(`nameStatus-${i}`, who('Interface name'), 'Up to 15 characters, with no spaces, slashes or colons.', 'bad');
+            else if (seenNames.has(name)) set(`nameStatus-${i}`, who('Interface name'), `Same as adapter ${seenNames.get(name) + 1}. Each adapter has its own.`, 'bad');
+            else seenNames.set(name, i);
+          } else {
+            const mac = adapter.mac.trim().toLowerCase().replace(/-/g, ':');
+            if (!mac) set(`macStatus-${i}`, who('MAC address'), 'Enter the MAC address from the VM settings.', 'bad');
+            else if (!isValidMacAddress(mac)) set(`macStatus-${i}`, who('MAC address'), 'Needs six pairs, like 00:50:56:aa:bb:cc.', 'bad');
+            else if (seenMacs.has(mac)) set(`macStatus-${i}`, who('MAC address'), `Same as adapter ${seenMacs.get(mac) + 1}. Each adapter has its own.`, 'bad');
+            else {
+              seenMacs.set(mac, i);
+              set(`macStatus-${i}`, who('MAC address'), 'Valid MAC address', 'ok');
+            }
           }
 
           let net = null;
@@ -1481,7 +1636,8 @@ footer p + p { margin-top: 6px; }
           const parts = cidr.split('/');
           const ip = parts.length === 2 ? ipv4ToInt(parts[0]) : null;
           const prefix = parts.length === 2 && /^\d{1,2}$/.test(parts[1].trim()) ? Number(parts[1]) : NaN;
-          if (!cidr) set(`cidrStatus-${i}`, who('Address'), 'Left blank, so this adapter uses DHCP.');
+          if (!cidr && byName) set(`cidrStatus-${i}`, who('Address'), 'Enter an address. An adapter found by name with nothing set would be left out, since it already uses DHCP.', 'bad');
+          else if (!cidr) set(`cidrStatus-${i}`, who('Address'), 'Left blank, so this adapter uses DHCP.');
           else if (ip === null || !(prefix >= 1 && prefix <= 32)) set(`cidrStatus-${i}`, who('Address'), 'Needs an IPv4 address and a prefix from 1 to 32, like 10.0.0.50/24.', 'bad');
           else {
             statics++;
@@ -1528,7 +1684,7 @@ footer p + p { margin-top: 6px; }
       return out;
     }
     const FIELD_STATUS_IDS = ['hostnameStatus', 'netStatus', 'ntpStatus', 'tzStatus', 'tokenStatus'];
-    const adapterStatusIds = () => state.adapters.flatMap((_, i) => [`macStatus-${i}`, `cidrStatus-${i}`, `gwStatus-${i}`, `dnsStatus-${i}`]);
+    const adapterStatusIds = () => state.adapters.flatMap((_, i) => [`macStatus-${i}`, `nameStatus-${i}`, `cidrStatus-${i}`, `gwStatus-${i}`, `dnsStatus-${i}`]);
     let KNOWN_TIMEZONES = null;
     try {
       KNOWN_TIMEZONES = new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
@@ -1741,11 +1897,11 @@ footer p + p { margin-top: 6px; }
         $('downloadStage1Btn').disabled = !allValid;
         const addKeys = 'Open Edit Settings, then Advanced Parameters, and add each key with its value. Or run the PowerCLI commands, after changing the VM name on the first line.';
         $('giSteps').innerHTML = isOva
-          ? '<li>Import the OVA and keep it powered off. If you set up adapters, copy each MAC into this page before you copy the keys.</li>' +
+          ? '<li>Import the OVA and keep it powered off. If an adapter is found by MAC, set a manual MAC on it and copy that into this page before you copy the keys.</li>' +
             `<li>${addKeys}</li>` +
             '<li>Power on. The first boot applies your settings.</li>' +
             '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys and power it back on. The user data key holds the passwords in a form anyone can decode.</li>'
-          : '<li>Give the VM <strong>UEFI</strong> firmware. Attach the Veeam installer ISO to the first CD/DVD drive and the Stage 1 <code>cidata.iso</code> to a second one on a SATA or IDE controller. If you set up adapters, copy each MAC into this page before you copy the keys.</li>' +
+          : '<li>Give the VM <strong>UEFI</strong> firmware. Attach the Veeam installer ISO to the first CD/DVD drive and the Stage 1 <code>cidata.iso</code> to a second one on a SATA or IDE controller. If an adapter is found by MAC, set a manual MAC on it and copy that into this page before you copy the keys.</li>' +
             `<li>${addKeys}</li>` +
             '<li>Power on. Stage 1 installs the operating system, the VM reboots, and Stage 2 applies your settings.</li>' +
             '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys, detach <code>cidata.iso</code> and power it back on. The user data key holds the passwords in a form anyone can decode.</li>';
@@ -1810,20 +1966,45 @@ footer p + p { margin-top: 6px; }
     // Network adapters: the list is rebuilt only when adapters are added, removed or loaded,
     // so typing never loses focus.
     const MAX_ADAPTERS = 8;
+    // Likely interface names by platform and adapter position. Conventions, not Veeam documentation.
+    const IFACE_PRESETS = {
+      'VMware VMXNET3': ['ens192', 'ens224', 'ens256'],
+      'Hyper-V': ['eth0', 'eth1', 'eth2', 'eth3'],
+      'Proxmox VirtIO': ['ens18', 'ens19', 'ens20']
+    };
     function renderAdapters() {
       const many = state.adapters.length > 1;
       $('adapterList').innerHTML = state.adapters.map((adapter, i) => `
         <div class="adapter">
           <div class="adapter-head">
-            <h4>Adapter ${i + 1} <span class="hint mono">nic${i}</span></h4>
+            <h4>Adapter ${i + 1}${adapter.matchBy === 'name' ? '' : ` <span class="hint mono">nic${i}</span>`}</h4>
             ${many ? `<button type="button" class="btn small" data-remove-adapter="${i}">Remove</button>` : ''}
           </div>
-          <label for="adapterMac-${i}">MAC address</label>
-          <div class="pwrow" style="margin-top:5px">
-            <input id="adapterMac-${i}" data-adapter="${i}" data-field="mac" type="text" class="mono" placeholder="00:50:56:aa:bb:cc" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.mac)}" />
-            <button type="button" class="btn" data-gen-mac="${i}">Generate for VMware</button>
-          </div>
-          <p id="macStatus-${i}" class="status"></p>
+          <label for="adapterBy-${i}">Find this adapter by</label>
+          <select id="adapterBy-${i}" data-adapter="${i}" data-field="matchBy" style="margin-top:5px">
+            <option value="mac"${adapter.matchBy === 'name' ? '' : ' selected'}>MAC address (the method Veeam documents)</option>
+            <option value="name"${adapter.matchBy === 'name' ? ' selected' : ''}>Interface name (no MAC needed, undocumented)</option>
+          </select>
+          ${adapter.matchBy === 'name' ? `
+          <div class="field" style="margin-top:12px">
+            <label for="adapterName-${i}">Interface name</label>
+            <input id="adapterName-${i}" data-adapter="${i}" data-field="name" type="text" class="mono" style="margin-top:5px" placeholder="ens192" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.name)}" />
+            <p id="nameStatus-${i}" class="status"></p>
+            <div class="picks">
+              <span class="hint">Usual name for adapter ${i + 1} on</span>
+              ${Object.keys(IFACE_PRESETS).map((p) => IFACE_PRESETS[p][i] ? `<button type="button" class="btn small" data-pick-name="${i}" data-platform="${p}">${p}: <span class="mono">${IFACE_PRESETS[p][i]}</span></button>` : '').join('')}
+            </div>
+            <p class="hint" style="margin-top:6px">The name comes from the virtual hardware. If it's wrong, the appliance falls back to DHCP with no error, so prove it on one VM first.</p>
+          </div>` : `
+          <div class="field" style="margin-top:12px">
+            <label for="adapterMac-${i}">MAC address</label>
+            <div class="pwrow" style="margin-top:5px">
+              <input id="adapterMac-${i}" data-adapter="${i}" data-field="mac" type="text" class="mono" placeholder="00:50:56:aa:bb:cc" autocomplete="off" spellcheck="false" value="${escapeHtml(adapter.mac)}" />
+              <button type="button" class="btn" data-gen-mac="${i}">Generate for VMware</button>
+            </div>
+            <p id="macStatus-${i}" class="status"></p>
+            <p class="hint" style="margin-top:6px">A vSphere VM has no MAC until its first power-on, so set a manual one on the adapter before you boot.</p>
+          </div>`}
           <div class="pair-fields">
             <div>
               <label for="adapterCidr-${i}">Address and prefix</label>
@@ -1851,7 +2032,21 @@ footer p + p { margin-top: 6px; }
       state.adapters[Number(i)][e.target.getAttribute('data-field')] = e.target.value;
       renderAll();
     });
+    $('adapterList').addEventListener('change', (e) => {
+      if (e.target.getAttribute('data-field') !== 'matchBy') return;
+      renderAdapters();
+      renderAll();
+      $(`adapterBy-${e.target.getAttribute('data-adapter')}`).focus();
+    });
     $('adapterList').addEventListener('click', (e) => {
+      const pickBtn = e.target.closest && e.target.closest('[data-pick-name]');
+      if (pickBtn) {
+        const idx = Number(pickBtn.getAttribute('data-pick-name'));
+        state.adapters[idx].name = IFACE_PRESETS[pickBtn.getAttribute('data-platform')][idx];
+        $(`adapterName-${idx}`).value = state.adapters[idx].name;
+        renderAll();
+        return;
+      }
       const gen = e.target.getAttribute && e.target.getAttribute('data-gen-mac');
       if (gen !== null && gen !== undefined) {
         // A random address in the range vSphere accepts for manual MACs: 00:50:56:00:00:00 to 00:50:56:3f:ff:ff.
@@ -1870,10 +2065,11 @@ footer p + p { margin-top: 6px; }
       renderAll();
     });
     $('addAdapterBtn').addEventListener('click', () => {
-      state.adapters.push({ mac: '', cidr: '', gateway: '', dns: '' });
+      const last = state.adapters[state.adapters.length - 1];
+      state.adapters.push({ matchBy: last ? last.matchBy : 'mac', mac: '', name: '', cidr: '', gateway: '', dns: '' });
       renderAdapters();
       renderAll();
-      $(`adapterMac-${state.adapters.length - 1}`).focus();
+      $(`adapterBy-${state.adapters.length - 1}`).focus();
     });
     bindText('adminPassword', 'adminPassword');
     bindText('soPassword', 'soPassword');
@@ -2026,7 +2222,7 @@ footer p + p { margin-top: 6px; }
       { key: 'setup', label: 'Delivery and appliance', sel: 'input[name="deliveryMode"], #targetRole, #viaRole' },
       { key: 'install', label: 'Install mode', sel: 'input[name="installMode"], #isSingleDisk' },
       { key: 'hostname', label: 'Hostname', sel: '#hostnameInput' },
-      { key: 'network', label: 'Network', sel: 'input[name="netMode"], #adapterList input, #adapterList button, #addAdapterBtn' },
+      { key: 'network', label: 'Network', sel: 'input[name="netMode"], #adapterList input, #adapterList select, #adapterList button, #addAdapterBtn' },
       { key: 'accounts', label: 'Multi-factor and security officer', sel: '#adminMfaToggle, #soEnabledToggle, #soMfaToggle' },
       { key: 'ntp', label: 'Time zone and time sync', sel: '#timezone, #ntpServers, #ntpRunSync, #ntpStrict' },
       { key: 'override', label: 'JSON override', sel: '#advancedJsonOverride' }
@@ -2119,11 +2315,11 @@ footer p + p { margin-top: 6px; }
           const list = settings.adapters
             .filter((x) => x && typeof x === 'object' && !Array.isArray(x))
             .slice(0, MAX_ADAPTERS)
-            .map((x) => ({ mac: text(x.mac), cidr: text(x.cidr), gateway: text(x.gateway), dns: text(x.dns) }));
+            .map((x) => ({ matchBy: x.matchBy === 'name' ? 'name' : 'mac', mac: text(x.mac), name: text(x.name), cidr: text(x.cidr), gateway: text(x.gateway), dns: text(x.dns) }));
           if (list.length) state.adapters = list;
           else skipped++;
         } else if (['nicMac', 'ipv4Cidr', 'gatewayIp', 'dnsServers'].some((k) => typeof settings[k] === 'string')) {
-          state.adapters = [{ mac: text(settings.nicMac), cidr: text(settings.ipv4Cidr), gateway: text(settings.gatewayIp), dns: text(settings.dnsServers) }];
+          state.adapters = [{ matchBy: 'mac', name: '', mac: text(settings.nicMac), cidr: text(settings.ipv4Cidr), gateway: text(settings.gatewayIp), dns: text(settings.dnsServers) }];
         }
         syncInputs();
         renderAll();
@@ -2155,6 +2351,20 @@ footer p + p { margin-top: 6px; }
       };
       reader.readAsText(file);
     });
+
+    // Guide links open the section they point at.
+    function openGuideTarget(hash) {
+      const el = hash && hash.startsWith('#guide') ? document.querySelector(hash) : null;
+      if (!el) return;
+      if (el.tagName === 'DETAILS') el.open = true;
+      el.scrollIntoView({ block: 'start' });
+    }
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest && e.target.closest('a[href^="#guide"]');
+      if (link) { e.preventDefault(); openGuideTarget(link.getAttribute('href')); }
+    });
+    openGuideTarget(location.hash);
+    window.addEventListener('hashchange', () => openGuideTarget(location.hash));
 
     // Theme: follow the system, then let the button override it.
     const root = document.documentElement;
