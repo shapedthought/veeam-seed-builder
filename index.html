@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Veeam v13.2 seed builder, version 1.9. Unofficial community tool, not a Veeam product.
+  Veeam v13.2 seed builder, version 1.9.1. Unofficial community tool, not a Veeam product.
   MIT License, Copyright (c) 2026 Edward Howard. See LICENSE.
   Embedded fonts: IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.
 -->
@@ -91,6 +91,7 @@ table.legend { border-collapse: collapse; font-size: 14px; width: 100%; min-widt
 table.legend th, table.legend td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rule); }
 table.legend th { font-weight: 600; }
 table.legend td:first-child { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+table.legend.sums td:first-child { font-family: var(--sans); font-size: 14px; white-space: normal; min-width: 180px; }
 #bulkOutput { max-width: none; margin-top: 12px; font-size: 13px; line-height: 1.5; }
 .grid-scroll { overflow: auto; max-height: 420px; margin-top: 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--field); }
 table.grid { border-collapse: collapse; font-size: 13px; }
@@ -203,6 +204,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); width:
 .go:hover { filter: brightness(1.08); }
 .go:disabled { background: var(--disc-cell); color: var(--disc-muted); cursor: not-allowed; filter: none; }
 .disc .btn.small { padding: 4px 9px; }
+.sumrow { margin-top: 8px; font-size: 13px; }
+.sumrow .hint { display: block; color: var(--disc-muted); }
+.sum { font: 12px/1.4 var(--mono); word-break: break-all; }
+.sumrow .sum { display: block; margin: 3px 0 6px; color: var(--disc-ink); }
 .disc .btn { background: transparent; border-color: var(--disc-rule); color: var(--disc-ink); }
 .disc .btn:hover { border-color: var(--disc-ink); }
 .steps { margin: 20px 0 0 1.3em; font-size: 14px; color: var(--disc-ink); }
@@ -477,6 +482,11 @@ footer p + p { margin-top: 6px; }
         <div id="stage1Links" class="inline" style="margin-top:8px" hidden>
           <button id="copyStage1LinkBtn" type="button" class="btn small">Copy a link to this disc</button>
           <button id="copyStage1FileBtn" type="button" class="btn small">Copy the direct file link</button>
+        </div>
+        <div id="stage1SumRow" class="sumrow" hidden>
+          <span class="hint">SHA-256 of the ready-made file <span id="stage1SumName" class="mono"></span></span>
+          <code id="stage1Sum" class="sum"></code>
+          <button id="copyStage1SumBtn" type="button" class="btn small">Copy checksum</button>
         </div>
         <details class="cmds" id="giCmdsBox">
           <summary>Or build this disc with Linux commands</summary>
@@ -811,6 +821,17 @@ footer p + p { margin-top: 6px; }
             <li><strong>A prepared configuration.</strong> In "Save configuration", "Copy a link instead" puts the configuration in the link itself, with your note and lock. The other person opens it and the page is already filled in. It carries no passwords, recovery token or license, but it does show hostnames and addresses to anyone who sees the link.</li>
           </ul>
           <p>Nothing in a link is sent to the web server. The part after the <code>#</code> stays in the browser.</p>
+
+          <h3>Checksums for the ready-made discs</h3>
+          <p>Each file under <code>stage1/</code> on the hosted site, with its SHA-256. The same list is in <a href="stage1/SHA256SUMS">stage1/SHA256SUMS</a>.</p>
+          <div class="table-scroll"><table class="legend sums">
+            <thead><tr><th>Disc</th><th>File and SHA-256</th></tr></thead>
+            <tbody id="stage1SumsBody"></tbody>
+          </table></div>
+          <p>To check a download, compare the value with the output of one of these:</p>
+          <pre>sha256sum veeam-stage1-via-install.iso
+Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
+          <p>The checksums apply to these files only. A disc the page builds for you has the same contents but a different checksum, because a disc image records when it was made.</p>
         </div>
       </details>
 
@@ -841,7 +862,7 @@ footer p + p { margin-top: 6px; }
   </main>
 
   <footer>
-    <p>Version 1.9, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.9.1, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -2075,6 +2096,11 @@ footer p + p { margin-top: 6px; }
           : 'Base64 values for the VM advanced configuration. Stage 1 still needs a small seed disc.';
         $('downloadStage1Btn').hidden = isOva;
         $('stage1Links').hidden = isOva;
+        $('stage1SumRow').hidden = isOva;
+        if (!isOva) {
+          $('stage1SumName').textContent = `veeam-stage1-${stage1Variant()}.iso`;
+          $('stage1Sum').textContent = STAGE1_SUMS[stage1Variant()] || '';
+        }
         $('downloadStage1Btn').disabled = !allValid;
         $('giCmdsBox').hidden = isOva;
         if (!isOva) $('giCmds').textContent = linuxDiscCommands([{ name: a.autoinstallFileName, content: a.autoinstallContent }], 'cidata.iso', 'cidata');
@@ -2569,6 +2595,26 @@ footer p + p { margin-top: 6px; }
     // Links. "#stage1=via" opens the page on that Stage 1 disc and downloads it;
     // "#config=..." opens a prepared configuration. Neither carries a password.
     const STAGE1_FILES = { 'vbr-iso': 'vbr', 'em-iso': 'em', 'via-iso': 'via' };
+    // SHA-256 of each ready-made disc under stage1/, filled in when the page is built.
+    const STAGE1_SUMS = {
+      "vbr-install": "e22edad8501cbd72011ae1d01157de1b0576fb3b78cfbc3a7e526612910fc574",
+      "vbr-reinstall": "0a8329844bb453ba769c8e3f867f0858ce34dcfde9e443dc392e693cbea01e89",
+      "em-install": "65bc5f7f79cc168e79f3f5d82f827c35c38c6971680f26cda125d491a939c035",
+      "em-reinstall": "c6059877888636c2eebd21f637d832a82259036339b1fb02763f8a2a7ef60c73",
+      "via-install": "232859f0b909c035be5e0270ae8666b366f7b0ea9e44fd750cb78dfb208eac8a",
+      "via-reinstall": "f8258b767c1dd303e3f4ad43643c5fb5d80062776730a2cc1b163b8737b5ddbe",
+      "via-install-singledisk": "4b71c048387b3659a95f1d86c16fd35f2a312e055984be88cdf7b1e03820f89b",
+      "via-reinstall-singledisk": "1a41b62c81b20499b0d9f381dca450819d7798777ee02921c6991652ed25b4cf"
+    };
+    const STAGE1_LABELS = {
+      'vbr-install': 'Backup & Replication, install', 'vbr-reinstall': 'Backup & Replication, reinstall',
+      'em-install': 'Enterprise Manager, install', 'em-reinstall': 'Enterprise Manager, reinstall',
+      'via-install': 'Infrastructure Appliance, install', 'via-reinstall': 'Infrastructure Appliance, reinstall',
+      'via-install-singledisk': 'Infrastructure Appliance, install, single disk', 'via-reinstall-singledisk': 'Infrastructure Appliance, reinstall, single disk'
+    };
+    $('stage1SumsBody').innerHTML = Object.keys(STAGE1_LABELS).map((v) =>
+      `<tr><td>${escapeHtml(STAGE1_LABELS[v])}</td><td><a href="stage1/veeam-stage1-${v}.iso">veeam-stage1-${v}.iso</a><br><span class="sum">${STAGE1_SUMS[v] || ''}</span></td></tr>`).join('');
+    $('copyStage1SumBtn').addEventListener('click', () => copyTextToClipboard(STAGE1_SUMS[stage1Variant()], 'Copied the SHA-256 checksum.'));
     function stage1Variant() {
       return `${STAGE1_FILES[state.targetRole]}-${state.installMode}${state.targetRole === 'via-iso' && state.isSingleDisk ? '-singledisk' : ''}`;
     }
