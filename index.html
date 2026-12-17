@@ -388,6 +388,7 @@ footer p + p { margin-top: 6px; }
       <div class="inline" style="margin-top:8px">
         <button id="bulkCopyBtn" type="button" class="btn">Copy the sheet</button>
         <button id="bulkSaveBtn" type="button" class="btn">Save as a text file</button>
+        <button id="bulkSaveTableBtn" type="button" class="btn">Save as a spreadsheet (CSV)</button>
         <span id="bulkSheetHint" class="hint"></span>
       </div>
       <div id="bulkCredsWrap" hidden>
@@ -397,6 +398,7 @@ footer p + p { margin-top: 6px; }
         <div class="inline" style="margin-top:8px">
           <button id="bulkCredsCopyBtn" type="button" class="btn">Copy the credentials</button>
           <button id="bulkCredsSaveBtn" type="button" class="btn">Save as a text file</button>
+          <button id="bulkCredsSaveTableBtn" type="button" class="btn">Save as a spreadsheet (CSV)</button>
           <span class="hint">Treat this sheet like the passwords themselves.</span>
         </div>
       </div>
@@ -792,6 +794,7 @@ footer p + p { margin-top: 6px; }
           <ul>
             <li><strong>Fixing rows:</strong> the loaded rows appear as a table you can edit in place. A row with a problem is marked, and the list underneath says what is wrong. You can also add and remove rows, start with an empty table, and save the table back to a CSV.</li>
             <li><strong>Passwords:</strong> leave the password columns empty and each appliance gets its own generated pair, shown in the sheet. They stay the same while you edit. Tick "Include the generated passwords in the CSV" when saving if you want to reload the same ones later.</li>
+            <li><strong>As a spreadsheet:</strong> "Save as a spreadsheet (CSV)" gives the same content as a table with one row per appliance: settings, adapters, accounts, the ISO for the second CD drive, the guestinfo values, the steps and the disc commands. It opens in Excel. The text file is still the better one to paste commands from, because a spreadsheet can change quotes and line breaks when you copy out of a cell.</li>
             <li><strong>Keeping passwords off the screen:</strong> the table and the previews show dots in place of passwords, recovery tokens and encoded user data until you tick "Show passwords on screen". Copy and Save always give the real text.</li>
             <li><strong>Keeping passwords out of the sheet:</strong> tick "Store the passwords as hashes" and the deployment sheet carries only hashes. The passwords go on a separate credentials sheet to send by another route. A recovery token still travels in the deployment sheet, inside the user data.</li>
             <li><strong>Multi-factor sign-in:</strong> <code>admin_mfa</code> and <code>so_mfa</code> take yes or no for each appliance.</li>
@@ -887,7 +890,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
   </main>
 
   <footer>
-    <p>Version 1.10, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.11, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -3083,6 +3086,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
     let bulkTf = null;
     let bulkSheet = '';
     let bulkCreds = '';
+    let bulkTables = { sheet: null, creds: null };
     let bulkViews = { sheet: '', creds: '' }; // the same text with secrets replaced by dots
     const SECRET_COLS = new Set(['admin_password', 'so_password', 'recovery_token']);
     const DOTS = '\u2022'.repeat(12);
@@ -3179,7 +3183,9 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
         out.push(`Used by: ${group.map((m) => m.name).join(', ')}`);
         out.push('This small disc makes the installer run unattended. It holds no passwords and', 'is the same for every appliance listed, so build it once and reuse it.', '');
         out.push('On a Linux machine, run these one line at a time:', '');
-        out.push(linuxDiscCommands([{ name: group[0].a.autoinstallFileName, content: group[0].a.autoinstallContent }], iso, iso.replace(/\.iso$/, '')));
+        const stage1Cmds = linuxDiscCommands([{ name: group[0].a.autoinstallFileName, content: group[0].a.autoinstallContent }], iso, iso.replace(/\.iso$/, ''));
+        group.forEach((m) => { m.discCmds = stage1Cmds; });
+        out.push(stage1Cmds);
         out.push('', `Then upload ${iso} to a datastore the VMs can reach.`);
       }
 
@@ -3239,6 +3245,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
         }
         out.push('', 'Steps:');
         steps.forEach((step, i) => out.push(`  ${i + 1}. ${step}`));
+        m.steps = steps;
 
         if (gi) {
           const encoded = utf8ToBase64(m.files['user-data'].content);
@@ -3257,7 +3264,8 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
           }
         } else {
           out.push('', `Commands to build ${m.seedIso} on a Linux machine, one line at a time:`, '');
-          out.push(linuxDiscCommands(m.a.includedFiles.map((f) => ({ name: f.name, content: f.content })), m.seedIso, `cidata-${m.name}`));
+          m.discCmds = linuxDiscCommands(m.a.includedFiles.map((f) => ({ name: f.name, content: f.content })), m.seedIso, `cidata-${m.name}`);
+          out.push(m.discCmds);
         }
       }
       out.push('');
@@ -3295,11 +3303,38 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
         }
         creds = c.join('\n') + '\n';
       }
+      // The same content as a table, one row per appliance, for people who would rather
+      // share a spreadsheet than a text file.
+      const maxNics = Math.max(1, ...machines.map((m) => (m.settings.netMode === 'static' ? m.settings.adapters.length : 1)));
+      const elsewhere = 'in the credentials sheet';
+      const tableHead = ['vm_name', 'hostname', 'appliance', 'role', 'delivery', 'install_mode', 'time_zone',
+        ...Array.from({ length: maxNics }, (_, i) => `adapter_${i + 1}`),
+        'veeamadmin_password', 'veeamadmin_mfa', 'veeamso', 'veeamso_password', 'veeamso_mfa', 'veeamso_recovery_token',
+        'second_cd_iso', 'guestinfo.userdata.encoding', 'guestinfo.userdata', 'guestinfo.metadata.encoding', 'guestinfo.metadata', 'steps', 'disc_commands'];
+      const table = [tableHead];
+      const credsTable = [['vm_name', 'hostname', 'veeamadmin_password', 'veeamso_password', 'veeamso_recovery_token']];
+      for (const m of machines) {
+        const s = m.settings;
+        const gi = s.deliveryMode === 'guestinfo';
+        const token = s.soEnabled ? s.soRecoveryToken.trim() : '';
+        const nics = s.netMode === 'static'
+          ? s.adapters.map((ad) => `${ad.matchBy === 'name' ? `interface ${ad.name.trim()}` : `MAC ${ad.mac.trim().toLowerCase().replace(/-/g, ':')}`}, ${ad.cidr.trim() || 'DHCP'}${ad.gateway.trim() ? `, gateway ${ad.gateway.trim()}` : ''}${ad.dns.trim() ? `, DNS ${ad.dns.trim()}` : ''}`)
+          : ['DHCP'];
+        while (nics.length < maxNics) nics.push('');
+        table.push([m.name, s.hostname.trim(), APPLIANCE_NAMES[s.targetRole], s.targetRole === 'via-iso' ? VIA_ROLE_NAMES[s.viaRole] : '',
+          gi ? 'guestinfo' : 'seed disc', m.a.includeAutoinstall ? s.installMode : '', s.timezone.trim(), ...nics,
+          hashed ? elsewhere : s.adminPassword, s.adminMfa ? 'yes' : 'no', s.soEnabled ? 'enabled' : 'disabled',
+          !s.soEnabled ? '' : hashed ? elsewhere : s.soPassword, s.soEnabled ? (s.soMfa ? 'yes' : 'no') : '', !token ? '' : hashed ? elsewhere : token,
+          (gi ? m.stage1Iso : m.seedIso) || '',
+          gi ? 'base64' : '', gi ? utf8ToBase64(m.files['user-data'].content) : '', gi ? 'base64' : '', gi ? utf8ToBase64(m.files['meta-data'].content) : '',
+          m.steps.map((step, i) => `${i + 1}. ${step}`).join('\n'), m.discCmds || '']);
+        credsTable.push([m.name, s.hostname.trim(), s.adminPassword, s.soEnabled ? s.soPassword : '', token]);
+      }
       // Longest first, so a value that contains another is replaced whole.
       hide.sort((x, y) => y[0].length - x[0].length);
       const mask = (text) => hide.reduce((acc, [real, shown]) => (real ? acc.split(real).join(shown) : acc), text);
       const sheet = out.join('\n');
-      return { errors, rowErrors, sheet, sheetMasked: mask(sheet), creds, credsMasked: mask(creds), hashed, tokenRows, count: machines.length, tf };
+      return { errors, rowErrors, sheet, sheetMasked: mask(sheet), creds, credsMasked: mask(creds), table, credsTable: hashed ? credsTable : null, hashed, tokenRows, count: machines.length, tf };
     }
 
     $('bulkBtn').addEventListener('click', () => { $('bulkPanel').hidden = !$('bulkPanel').hidden; });
@@ -3322,6 +3357,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       const result = buildBulk();
       bulkSheet = result.sheet;
       bulkCreds = result.creds;
+      bulkTables = { sheet: result.table || null, creds: result.credsTable || null };
       bulkViews = { sheet: result.sheetMasked, creds: result.credsMasked };
       bulkTf = result.tf;
       $('bulkTfWrap').hidden = !bulkTf;
@@ -3432,6 +3468,19 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       $('bulkHash').checked = e.target.checked;
       if (bulkRows.length) rebuildBulk();
     });
+    // Any quoted cell may hold line breaks, so rows end with CRLF and cells use LF.
+    function saveTable(rows, fileName, what) {
+      if (!rows) return;
+      const cell = (v) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+      triggerFileDownload(new Blob([rows.map((r) => r.map((v) => cell(String(v))).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), fileName);
+      const cells = rows.slice(1).flat();
+      const notes = [];
+      if (cells.some((v) => v.length > 32767)) notes.push('One value is longer than an Excel cell can hold, so use the text file for that appliance.');
+      if (cells.some((v) => /^[=+@-]/.test(v))) notes.push('A value starts with =, +, - or @, which Excel reads as a formula. Import that column as text.');
+      showToast(`Saved ${fileName}, ${what}.${notes.length ? ' ' + notes.join(' ') : ''}`, notes.length ? 'warning' : undefined);
+    }
+    $('bulkSaveTableBtn').addEventListener('click', () => saveTable(bulkTables.sheet, 'veeam-deployment-sheet.csv', 'one row per appliance'));
+    $('bulkCredsSaveTableBtn').addEventListener('click', () => saveTable(bulkTables.creds, 'veeam-credentials-sheet.csv', 'one row per appliance. Keep it apart from the deployment sheet'));
     $('bulkCredsCopyBtn').addEventListener('click', () => copyTextToClipboard(bulkCreds, 'Copied the credentials sheet.'));
     $('bulkCredsSaveBtn').addEventListener('click', () => {
       triggerFileDownload(new Blob([bulkCreds], { type: 'text/plain;charset=utf-8' }), 'veeam-credentials-sheet.txt');
