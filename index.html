@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Veeam v13.2 seed builder, version 1.8.1. Unofficial community tool, not a Veeam product.
+  Veeam v13.2 seed builder, version 1.9. Unofficial community tool, not a Veeam product.
   MIT License, Copyright (c) 2026 Edward Howard. See LICENSE.
   Embedded fonts: IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.
 -->
@@ -202,6 +202,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); width:
 }
 .go:hover { filter: brightness(1.08); }
 .go:disabled { background: var(--disc-cell); color: var(--disc-muted); cursor: not-allowed; filter: none; }
+.disc .btn.small { padding: 4px 9px; }
 .disc .btn { background: transparent; border-color: var(--disc-rule); color: var(--disc-ink); }
 .disc .btn:hover { border-color: var(--disc-ink); }
 .steps { margin: 20px 0 0 1.3em; font-size: 14px; color: var(--disc-ink); }
@@ -328,6 +329,7 @@ footer p + p { margin-top: 6px; }
     </fieldset>
     <div class="inline" style="margin-top:14px">
       <button id="saveConfigConfirm" type="button" class="btn strong">Save file</button>
+      <button id="copyConfigLinkBtn" type="button" class="btn">Copy a link instead</button>
       <button id="saveConfigCancel" type="button" class="btn quiet">Cancel</button>
       <span class="hint">The file leaves out the passwords, the recovery token and the license.</span>
     </div>
@@ -392,6 +394,12 @@ footer p + p { margin-top: 6px; }
         </div>
       </div>
     </div>
+  </section>
+
+  <section id="linkBanner" class="handover" aria-label="Stage 1 disc from a link" hidden>
+    <p id="linkBannerTitle" class="label"></p>
+    <p id="linkBannerText" class="banner-note"></p>
+    <button id="linkBannerDownload" type="button" class="btn strong" style="margin-top:10px">Download cidata.iso</button>
   </section>
 
   <section id="handoverBanner" class="handover" aria-label="Prepared configuration" hidden>
@@ -466,6 +474,10 @@ footer p + p { margin-top: 6px; }
         <ul id="problemListGi" class="problems"></ul>
         <button id="copyPowerCliBtn" type="button" class="go">Copy PowerCLI commands</button>
         <button id="downloadStage1Btn" type="button" class="btn" style="width:100%; margin-top:8px; padding:10px" hidden>Download the Stage 1 cidata.iso</button>
+        <div id="stage1Links" class="inline" style="margin-top:8px" hidden>
+          <button id="copyStage1LinkBtn" type="button" class="btn small">Copy a link to this disc</button>
+          <button id="copyStage1FileBtn" type="button" class="btn small">Copy the direct file link</button>
+        </div>
         <details class="cmds" id="giCmdsBox">
           <summary>Or build this disc with Linux commands</summary>
           <p class="sub">For a site where no files can be sent in. Paste these into a Linux shell one line at a time. The result is the same disc.</p>
@@ -790,6 +802,18 @@ footer p + p { margin-top: 6px; }
         </div>
       </details>
 
+      <details id="guide-links">
+        <summary>Sending someone a link</summary>
+        <div>
+          <ul>
+            <li><strong>A Stage 1 disc.</strong> In guestinfo mode, "Copy a link to this disc" gives a link that opens this page and downloads the Stage 1 disc for the appliance type and install mode you have chosen. The page shows what the disc contains. Some browsers block a download nobody clicked, so there is always a button as well.</li>
+            <li><strong>The ready-made file.</strong> "Copy the direct file link" points at the same disc as a plain file on the hosted site, under <code>stage1/</code>. It also works from a shell, for example <code>curl -O</code> followed by the link. A <code>SHA256SUMS</code> file in the same folder lists a checksum for each disc.</li>
+            <li><strong>A prepared configuration.</strong> In "Save configuration", "Copy a link instead" puts the configuration in the link itself, with your note and lock. The other person opens it and the page is already filled in. It carries no passwords, recovery token or license, but it does show hostnames and addresses to anyone who sees the link.</li>
+          </ul>
+          <p>Nothing in a link is sent to the web server. The part after the <code>#</code> stays in the browser.</p>
+        </div>
+      </details>
+
       <details id="guide-after">
         <summary>After the appliance is up</summary>
         <div>
@@ -817,7 +841,7 @@ footer p + p { margin-top: 6px; }
   </main>
 
   <footer>
-    <p>Version 1.8.1, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.9, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -2050,6 +2074,7 @@ footer p + p { margin-top: 6px; }
           ? 'Base64 values for the VM advanced configuration. No disc to mount.'
           : 'Base64 values for the VM advanced configuration. Stage 1 still needs a small seed disc.';
         $('downloadStage1Btn').hidden = isOva;
+        $('stage1Links').hidden = isOva;
         $('downloadStage1Btn').disabled = !allValid;
         $('giCmdsBox').hidden = isOva;
         if (!isOva) $('giCmds').textContent = linuxDiscCommands([{ name: a.autoinstallFileName, content: a.autoinstallContent }], 'cidata.iso', 'cidata');
@@ -2292,14 +2317,7 @@ footer p + p { margin-top: 6px; }
         showToast(`Can't build yet. ${problems[0]}`, 'error');
         return;
       }
-      try {
-        const stage1 = [{ name: a.autoinstallFileName, content: a.autoinstallContent }];
-        triggerFileDownload(buildIso9660(stage1, 'CIDATA'), 'cidata.iso');
-        showToast('Downloaded cidata.iso with the Stage 1 file only.');
-      } catch (err) {
-        console.error(err);
-        showToast(`The disc image couldn't be built: ${err.message}`, 'error');
-      }
+      downloadStage1(false);
     });
 
     $('chooseLicenseBtn').addEventListener('click', () => $('licenseFileInput').click());
@@ -2413,11 +2431,12 @@ footer p + p { margin-top: 6px; }
       if (!$('savePanel').hidden) $('handoverNote').focus();
     });
     $('saveConfigCancel').addEventListener('click', () => { $('savePanel').hidden = true; });
-    $('saveConfigConfirm').addEventListener('click', () => {
+    // The prepared configuration as one object: used for the saved file and for links.
+    function currentConfigDoc() {
       const settings = {};
       for (const key of Object.keys(CONFIG_FIELDS)) settings[key] = state[key];
       settings.adapters = state.adapters.map((adapter) => ({ ...adapter }));
-      const doc = {
+      return {
         format: CONFIG_FORMAT,
         version: 1,
         savedAt: new Date().toISOString(),
@@ -2427,6 +2446,24 @@ footer p + p { margin-top: 6px; }
         lockBlankEditable: $('lockKeepBlank').checked,
         settings
       };
+    }
+    // Links only make sense for a hosted copy. From a local file, point at the public site.
+    const HOSTED_URL = 'https://veeam-seed-builder.netlify.app/';
+    const pageUrl = () => (location.protocol.startsWith('http') ? location.origin + location.pathname : HOSTED_URL);
+    const toBase64Url = (text) => utf8ToBase64(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    function fromBase64Url(text) {
+      const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
+      const bytes = Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), (ch) => ch.charCodeAt(0));
+      return new TextDecoder().decode(bytes);
+    }
+
+    $('copyConfigLinkBtn').addEventListener('click', () => {
+      const link = `${pageUrl()}#config=${toBase64Url(JSON.stringify(currentConfigDoc()))}`;
+      copyTextToClipboard(link, 'Copied a link to this configuration. It carries no passwords or license.');
+      $('savePanel').hidden = true;
+    });
+    $('saveConfigConfirm').addEventListener('click', () => {
+      const doc = currentConfigDoc();
       const shortHost = state.hostname.trim().split('.')[0].replace(/[^A-Za-z0-9_-]/g, '');
       const filename = `${shortHost || 'veeam'}-seed-config.json`;
       triggerFileDownload(new Blob([JSON.stringify(doc, null, 2) + '\n'], { type: 'application/json' }), filename);
@@ -2442,6 +2479,63 @@ footer p + p { margin-top: 6px; }
     });
 
     $('loadConfigBtn').addEventListener('click', () => $('configFileInput').click());
+    // Apply a configuration document, whether it came from a file or a link.
+    function applyConfigDoc(doc, sourceName) {
+      const settings = doc && doc.format === CONFIG_FORMAT && doc.settings;
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+        showToast(`${sourceName} isn't a configuration saved from this page, so nothing was loaded.`, 'error');
+        return false;
+      }
+      let skipped = 0;
+      for (const [key, rule] of Object.entries(CONFIG_FIELDS)) {
+        if (!(key in settings)) continue;
+        const value = settings[key];
+        const ok = Array.isArray(rule) ? rule.includes(value) : typeof value === rule;
+        if (ok) state[key] = value;
+        else skipped++;
+      }
+      // Adapters: the current list form, or the single-adapter keys older files used.
+      const text = (v) => (typeof v === 'string' ? v : '');
+      if (Array.isArray(settings.adapters)) {
+        const list = settings.adapters
+          .filter((x) => x && typeof x === 'object' && !Array.isArray(x))
+          .slice(0, MAX_ADAPTERS)
+          .map((x) => ({ matchBy: x.matchBy === 'name' ? 'name' : 'mac', mac: text(x.mac), name: text(x.name), cidr: text(x.cidr), gateway: text(x.gateway), dns: text(x.dns) }));
+        if (list.length) state.adapters = list;
+        else skipped++;
+      } else if (['nicMac', 'ipv4Cidr', 'gatewayIp', 'dnsServers'].some((k) => typeof settings[k] === 'string')) {
+        state.adapters = [{ matchBy: 'mac', name: '', mac: text(settings.nicMac), cidr: text(settings.ipv4Cidr), gateway: text(settings.gatewayIp), dns: text(settings.dnsServers) }];
+      }
+      syncInputs();
+      renderAll();
+
+      // Handover: show the preparer's note, apply the lock if they asked for one.
+      const note = typeof doc.note === 'string' ? doc.note.trim().slice(0, 2000) : '';
+      const wantLock = doc.locked === true;
+      // Files saved before group choice existed lock everything.
+      const groups = Array.isArray(doc.lockGroups) ? doc.lockGroups.filter((g) => LOCK_GROUPS.some((known) => known.key === g)) : LOCK_GROUPS.map((g) => g.key);
+      const keepBlank = doc.lockBlankEditable === true;
+      $('handoverNote').value = note;
+      $('handoverLock').checked = wantLock;
+      $('lockOptions').hidden = !wantLock;
+      lockGroupBoxes().forEach((b) => { b.checked = groups.includes(b.getAttribute('data-lock-group')); });
+      $('lockKeepBlank').checked = Array.isArray(doc.lockGroups) ? keepBlank : true;
+      $('savePanel').hidden = true;
+      $('bannerTitle').textContent = note ? `Loaded ${sourceName}. Note from the person who prepared it:` : `Loaded ${sourceName}.`;
+      $('bannerNote').textContent = note;
+      $('bannerNote').hidden = !note;
+      const locked = applyLock(wantLock ? groups : null, keepBlank);
+      $('handoverBanner').hidden = !(note || locked);
+      if (locked) document.querySelector('details.more').open = true;
+
+      if (skipped) {
+        showToast(`Loaded ${sourceName}, but skipped ${skipped} ${skipped === 1 ? 'setting' : 'settings'} with values this page doesn't accept.`, 'warning');
+      } else {
+        showToast(`Loaded ${sourceName}. Set the passwords and license, then build.`);
+      }
+      return true;
+    }
+
     $('configFileInput').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
@@ -2456,58 +2550,7 @@ footer p + p { margin-top: 6px; }
           showToast(`${file.name} isn't valid JSON, so nothing was loaded.`, 'error');
           return;
         }
-        const settings = doc && doc.format === CONFIG_FORMAT && doc.settings;
-        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
-          showToast(`${file.name} isn't a configuration saved from this page, so nothing was loaded.`, 'error');
-          return;
-        }
-        let skipped = 0;
-        for (const [key, rule] of Object.entries(CONFIG_FIELDS)) {
-          if (!(key in settings)) continue;
-          const value = settings[key];
-          const ok = Array.isArray(rule) ? rule.includes(value) : typeof value === rule;
-          if (ok) state[key] = value;
-          else skipped++;
-        }
-        // Adapters: the current list form, or the single-adapter keys older files used.
-        const text = (v) => (typeof v === 'string' ? v : '');
-        if (Array.isArray(settings.adapters)) {
-          const list = settings.adapters
-            .filter((x) => x && typeof x === 'object' && !Array.isArray(x))
-            .slice(0, MAX_ADAPTERS)
-            .map((x) => ({ matchBy: x.matchBy === 'name' ? 'name' : 'mac', mac: text(x.mac), name: text(x.name), cidr: text(x.cidr), gateway: text(x.gateway), dns: text(x.dns) }));
-          if (list.length) state.adapters = list;
-          else skipped++;
-        } else if (['nicMac', 'ipv4Cidr', 'gatewayIp', 'dnsServers'].some((k) => typeof settings[k] === 'string')) {
-          state.adapters = [{ matchBy: 'mac', name: '', mac: text(settings.nicMac), cidr: text(settings.ipv4Cidr), gateway: text(settings.gatewayIp), dns: text(settings.dnsServers) }];
-        }
-        syncInputs();
-        renderAll();
-
-        // Handover: show the preparer's note, apply the lock if they asked for one.
-        const note = typeof doc.note === 'string' ? doc.note.trim().slice(0, 2000) : '';
-        const wantLock = doc.locked === true;
-        // Files saved before group choice existed lock everything.
-        const groups = Array.isArray(doc.lockGroups) ? doc.lockGroups.filter((g) => LOCK_GROUPS.some((known) => known.key === g)) : LOCK_GROUPS.map((g) => g.key);
-        const keepBlank = doc.lockBlankEditable === true;
-        $('handoverNote').value = note;
-        $('handoverLock').checked = wantLock;
-        $('lockOptions').hidden = !wantLock;
-        lockGroupBoxes().forEach((b) => { b.checked = groups.includes(b.getAttribute('data-lock-group')); });
-        $('lockKeepBlank').checked = Array.isArray(doc.lockGroups) ? keepBlank : true;
-        $('savePanel').hidden = true;
-        $('bannerTitle').textContent = note ? `Loaded ${file.name}. Note from the person who prepared it:` : `Loaded ${file.name}.`;
-        $('bannerNote').textContent = note;
-        $('bannerNote').hidden = !note;
-        const locked = applyLock(wantLock ? groups : null, keepBlank);
-        $('handoverBanner').hidden = !(note || locked);
-        if (locked) document.querySelector('details.more').open = true;
-
-        if (skipped) {
-          showToast(`Loaded ${file.name}, but skipped ${skipped} ${skipped === 1 ? 'setting' : 'settings'} with values this page doesn't accept.`, 'warning');
-        } else {
-          showToast(`Loaded ${file.name}. Set the passwords and license, then build.`);
-        }
+        applyConfigDoc(doc, file.name);
       };
       reader.readAsText(file);
     });
@@ -2523,8 +2566,59 @@ footer p + p { margin-top: 6px; }
       const link = e.target.closest && e.target.closest('a[href^="#guide"]');
       if (link) { e.preventDefault(); openGuideTarget(link.getAttribute('href')); }
     });
-    openGuideTarget(location.hash);
-    window.addEventListener('hashchange', () => openGuideTarget(location.hash));
+    // Links. "#stage1=via" opens the page on that Stage 1 disc and downloads it;
+    // "#config=..." opens a prepared configuration. Neither carries a password.
+    const STAGE1_FILES = { 'vbr-iso': 'vbr', 'em-iso': 'em', 'via-iso': 'via' };
+    function stage1Variant() {
+      return `${STAGE1_FILES[state.targetRole]}-${state.installMode}${state.targetRole === 'via-iso' && state.isSingleDisk ? '-singledisk' : ''}`;
+    }
+    function stage1Link() {
+      const parts = [`stage1=${STAGE1_FILES[state.targetRole]}`];
+      if (state.installMode === 'reinstall') parts.push('mode=reinstall');
+      if (state.targetRole === 'via-iso' && state.isSingleDisk) parts.push('singledisk=1');
+      return `${pageUrl()}#${parts.join('&')}`;
+    }
+    function downloadStage1(quiet) {
+      const a = generateSeedArtifacts();
+      try {
+        triggerFileDownload(buildIso9660([{ name: a.autoinstallFileName, content: a.autoinstallContent }], 'CIDATA'), 'cidata.iso');
+        if (!quiet) showToast('Downloaded cidata.iso with the Stage 1 file only.');
+      } catch (err) {
+        console.error(err);
+        showToast(`The disc image couldn't be built: ${err.message}`, 'error');
+      }
+    }
+    function openLink(hash) {
+      if (!hash || hash.length < 2) return;
+      if (hash.startsWith('#guide')) { openGuideTarget(hash); return; }
+      const params = new URLSearchParams(hash.slice(1));
+      if (params.has('config')) {
+        let doc;
+        try { doc = JSON.parse(fromBase64Url(params.get('config'))); }
+        catch (err) { showToast("That configuration link is damaged, so nothing was loaded. Ask for it again.", 'error'); return; }
+        applyConfigDoc(doc, 'the configuration from this link');
+        return;
+      }
+      if (params.has('stage1')) {
+        const role = { via: 'via-iso', vsa: 'vbr-iso', vbr: 'vbr-iso', em: 'em-iso' }[(params.get('stage1') || '').toLowerCase()];
+        if (!role) { showToast(`This link names an appliance the page doesn't know: "${params.get('stage1')}".`, 'error'); return; }
+        state.targetRole = role;
+        state.deliveryMode = 'guestinfo';
+        state.installMode = params.get('mode') === 'reinstall' ? 'reinstall' : 'install';
+        state.isSingleDisk = role === 'via-iso' && /^(1|yes|true)$/i.test(params.get('singledisk') || '');
+        syncInputs();
+        renderAll();
+        const a = generateSeedArtifacts();
+        $('linkBannerTitle').textContent = `Stage 1 disc for ${APPLIANCE_NAMES[role]}`;
+        $('linkBannerText').innerHTML = `This link is for a small disc that makes the Veeam installer run unattended. It holds one file, <code>${escapeHtml(a.autoinstallFileName)}</code>, containing <code>${escapeHtml(a.autoinstallContent.trim())}</code>, and no passwords. Attach it to the VM's second CD/DVD drive.${state.installMode === 'install' ? ' <strong>In install mode the installer formats the target disks without asking.</strong>' : ''} The download should start by itself. If your browser blocked it, use the button.`;
+        $('linkBanner').hidden = false;
+        setTimeout(() => downloadStage1(true), 400);
+      }
+    }
+    $('linkBannerDownload').addEventListener('click', () => downloadStage1(false));
+    $('copyStage1LinkBtn').addEventListener('click', () => copyTextToClipboard(stage1Link(), 'Copied a link that opens this page and downloads this Stage 1 disc.'));
+    $('copyStage1FileBtn').addEventListener('click', () => copyTextToClipboard(`${pageUrl()}stage1/veeam-stage1-${stage1Variant()}.iso`, 'Copied the direct link to the ready-made disc file.'));
+    window.addEventListener('hashchange', () => openLink(location.hash));
 
     /**
      * Building a disc with commands. For sites where no file can be sent in:
@@ -3064,6 +3158,7 @@ footer p + p { margin-top: 6px; }
 
     syncInputs();
     renderAll();
+    openLink(location.hash); // last, once everything above exists
 </script>
 </body>
 </html>

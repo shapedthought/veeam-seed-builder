@@ -12,3 +12,10 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "no-referrer"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+# Ready-made Stage 1 discs. Served as downloads, never rendered.
+[[headers]]
+  for = "/stage1/*.iso"
+  [headers.values]
+    Content-Type = "application/x-iso9660-image"
+    Content-Disposition = "attachment"

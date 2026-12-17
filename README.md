@@ -63,6 +63,19 @@ For sites where no files can be sent in, every disc the page can download can
 also be built from a few Linux commands (`xorriso` or `genisoimage`), shown
 under each download button and included in the bulk sheet.
 
+## Links
+
+- **Stage 1 disc by link.** `https://veeam-seed-builder.netlify.app/#stage1=via`
+  opens the page and downloads the Stage 1 disc for that appliance (`via`, `vsa`
+  or `em`). Add `&mode=reinstall` or, for the Infrastructure Appliance,
+  `&singledisk=1`.
+- **Ready-made files.** The same discs are in [`stage1/`](stage1/), for example
+  `https://veeam-seed-builder.netlify.app/stage1/veeam-stage1-via-install.iso`,
+  with checksums in `stage1/SHA256SUMS`. They hold one small autoinstall file
+  and no passwords.
+- **Configuration by link.** "Copy a link instead" in Save configuration puts
+  the prepared settings in the link itself, without passwords or license.
+
 ## Handing a configuration to someone else
 
 **Save configuration** writes a small JSON file with the settings you have
