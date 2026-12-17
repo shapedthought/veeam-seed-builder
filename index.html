@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Veeam v13.2 seed builder, version 1.7. Unofficial community tool, not a Veeam product.
+  Veeam v13.2 seed builder, version 1.8. Unofficial community tool, not a Veeam product.
   MIT License, Copyright (c) 2026 Edward Howard. See LICENSE.
   Embedded fonts: IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.
 -->
@@ -92,6 +92,17 @@ table.legend th, table.legend td { text-align: left; vertical-align: top; paddin
 table.legend th { font-weight: 600; }
 table.legend td:first-child { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
 #bulkOutput { max-width: none; margin-top: 12px; font-size: 13px; line-height: 1.5; }
+.grid-scroll { overflow: auto; max-height: 420px; margin-top: 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--field); }
+table.grid { border-collapse: collapse; font-size: 13px; }
+table.grid th { position: sticky; top: 0; z-index: 1; background: var(--surface); font: 600 12px/1.3 var(--mono); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+table.grid td { padding: 0; border-bottom: 1px solid var(--rule); border-right: 1px solid var(--rule); white-space: nowrap; }
+table.grid td.num, table.grid td.st { padding: 0 8px; color: var(--muted); }
+table.grid td.st { color: var(--green); font-weight: 600; cursor: help; }
+table.grid tr.bad td.st { color: var(--red); }
+table.grid tr.bad td.num { box-shadow: inset 3px 0 0 var(--red); }
+table.grid td input[type="text"] { width: 150px; border: 0; border-radius: 0; background: transparent; padding: 6px 8px; font: 13px/1.3 var(--mono); }
+table.grid td input[type="text"]:focus { outline: 2px solid var(--green); outline-offset: -2px; background: var(--surface); }
+table.grid td .btn { margin: 2px 6px; }
 .tf { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule); }
 .bulk-errors { margin: 8px 0 0 1.2em; font-size: 14px; color: var(--red); }
 .bulk-errors li + li { margin-top: 3px; }
@@ -328,6 +339,7 @@ footer p + p { margin-top: 6px; }
     <div class="inline" style="margin-top:12px">
       <button id="bulkTemplateBtn" type="button" class="btn">Download the CSV template</button>
       <button id="bulkLoadBtn" type="button" class="btn strong">Load a CSV</button>
+      <button id="bulkStartBtn" type="button" class="btn">Start with an empty table</button>
       <input id="bulkFileInput" type="file" accept=".csv,text/csv" hidden />
       <label class="check" style="margin:0"><input id="bulkPowerCli" type="checkbox" /> Add PowerCLI lines for guestinfo</label>
     </div>
@@ -338,9 +350,21 @@ footer p + p { margin-top: 6px; }
           <thead><tr><th>Column</th><th>Accepts</th><th>If left blank</th></tr></thead>
           <tbody id="bulkLegendBody"></tbody>
         </table></div>
-        <p class="hint" style="margin-top:10px; max-width:80ch">These have no column and always come from this page: the multi-factor settings, the license (added to Backup &amp; Replication rows only), NTP "sync now" and "strict", and the JSON override. Set them on the page before you load the CSV.</p>
+        <p class="hint" style="margin-top:10px; max-width:80ch">These have no column and always come from this page: the license (added to Backup &amp; Replication rows only), NTP "sync now" and "strict", and the JSON override. Set them on the page before you load the CSV.</p>
       </div>
     </details>
+    <div id="bulkGridWrap" hidden>
+      <p class="hint" style="margin-top:14px; max-width:80ch">Edit any cell here and the sheet updates. A row with a problem is marked, and the list under the table says what's wrong. Generated passwords stay the same while you edit.</p>
+      <div class="grid-scroll"><table class="grid">
+        <thead id="bulkGridHead"></thead>
+        <tbody id="bulkGridBody"></tbody>
+      </table></div>
+      <div class="inline" style="margin-top:8px">
+        <button id="bulkAddRowBtn" type="button" class="btn">Add a row</button>
+        <button id="bulkSaveCsvBtn" type="button" class="btn">Save the table as CSV</button>
+        <label class="check" style="margin:0"><input id="bulkCsvSecrets" type="checkbox" /> Include the generated passwords in the CSV</label>
+      </div>
+    </div>
     <p id="bulkSummary" class="status" hidden></p>
     <ul id="bulkErrors" class="bulk-errors" hidden></ul>
     <div id="bulkOutputWrap" hidden>
@@ -713,7 +737,9 @@ footer p + p { margin-top: 6px; }
           </ol>
           <p>You get one plain-text deployment sheet with a section per appliance: its settings, passwords, the steps, and either the four guestinfo values or the commands to build its seed disc. Rows with a problem are listed with the reason and left out of the sheet.</p>
           <ul>
-            <li><strong>Passwords:</strong> leave the password columns empty and each appliance gets its own generated pair, shown in the sheet.</li>
+            <li><strong>Fixing rows:</strong> the loaded rows appear as a table you can edit in place. A row with a problem is marked, and the list underneath says what is wrong. You can also add and remove rows, start with an empty table, and save the table back to a CSV.</li>
+            <li><strong>Passwords:</strong> leave the password columns empty and each appliance gets its own generated pair, shown in the sheet. They stay the same while you edit. Tick "Include the generated passwords in the CSV" when saving if you want to reload the same ones later.</li>
+            <li><strong>Multi-factor sign-in:</strong> <code>admin_mfa</code> and <code>so_mfa</code> take yes or no for each appliance.</li>
             <li><strong>Adapters:</strong> <code>nic1_id</code> takes a MAC address or an interface name. Leave all the adapter columns empty for DHCP. Add <code>nic3_</code> columns and so on if you need more than two.</li>
             <li><strong>Lists:</strong> separate several DNS or NTP servers with a semicolon.</li>
             <li><strong>Recovery token:</strong> type <code>generate</code> to have one made.</li>
@@ -783,7 +809,7 @@ footer p + p { margin-top: 6px; }
   </main>
 
   <footer>
-    <p>Version 1.7, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.8, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -2527,13 +2553,13 @@ footer p + p { margin-top: 6px; }
     const BULK_COLUMNS = [
       'vm_name', 'hostname', 'appliance', 'via_role', 'single_disk', 'install_mode', 'delivery', 'timezone', 'ntp_servers',
       'cpus', 'memory_gb', 'disks_gb',
-      'admin_password', 'so_enabled', 'so_password', 'recovery_token',
+      'admin_password', 'admin_mfa', 'so_enabled', 'so_password', 'so_mfa', 'recovery_token',
       'nic1_find_by', 'nic1_id', 'nic1_address', 'nic1_gateway', 'nic1_dns', 'nic1_network',
       'nic2_find_by', 'nic2_id', 'nic2_address', 'nic2_gateway', 'nic2_dns', 'nic2_network'
     ];
     const BULK_TEMPLATE_ROWS = [
-      ['example-via-01', 'via-01.example.internal', 'via-iso', 'vbproxy', 'no', 'install', 'guestinfo', 'Europe/London', 'pool.ntp.org', '', '', '', '', 'yes', '', '', 'name', 'ens34', '192.0.2.21/24', '192.0.2.1', '192.0.2.10', '', '', '', '', '', '', ''],
-      ['example-via-02', 'via-02.example.internal', 'via-iso', 'veeam-lhr', 'no', 'install', 'iso', 'Europe/London', 'pool.ntp.org', '8', '16', '240;240', '', 'yes', '', 'generate', 'mac', '00:50:56:00:00:02', '192.0.2.22/24', '192.0.2.1', '192.0.2.10', '', 'mac', '00:50:56:00:00:03', '198.51.100.22/24', '', '', 'Backup']
+      ['example-via-01', 'via-01.example.internal', 'via-iso', 'vbproxy', 'no', 'install', 'guestinfo', 'Europe/London', 'pool.ntp.org', '', '', '', '', '', 'yes', '', '', '', 'name', 'ens34', '192.0.2.21/24', '192.0.2.1', '192.0.2.10', '', '', '', '', '', '', ''],
+      ['example-via-02', 'via-02.example.internal', 'via-iso', 'veeam-lhr', 'no', 'install', 'iso', 'Europe/London', 'pool.ntp.org', '8', '16', '240;240', '', '', 'yes', '', '', 'generate', 'mac', '00:50:56:00:00:02', '192.0.2.22/24', '192.0.2.1', '192.0.2.10', '', 'mac', '00:50:56:00:00:03', '198.51.100.22/24', '', '', 'Backup']
     ];
     const APPLIANCE_ALIASES = { 'vbr-iso': 'vbr-iso', 'vsa-iso': 'vbr-iso', 'vbr': 'vbr-iso', 'vsa': 'vbr-iso', 'vbr-ova': 'vbr-ova', 'vsa-ova': 'vbr-ova', 'ova': 'vbr-ova', 'em-iso': 'em-iso', 'em': 'em-iso', 'via-iso': 'via-iso', 'via': 'via-iso' };
     const APPLIANCE_NAMES = { 'vbr-iso': 'Backup & Replication, installer ISO', 'vbr-ova': 'Backup & Replication, OVA', 'em-iso': 'Enterprise Manager, installer ISO', 'via-iso': 'Infrastructure Appliance, installer ISO' };
@@ -2551,7 +2577,9 @@ footer p + p { margin-top: 6px; }
       ['timezone', 'A region and city, such as Europe/London, or UTC', 'This page\'s time zone'],
       ['ntp_servers', 'One or more servers, separated by semicolons', 'This page\'s NTP servers'],
       ['admin_password', 'A password that meets the rules', 'A new one is generated for this row'],
+      ['admin_mfa', '<code>yes</code> or <code>no</code>: whether veeamadmin must use multi-factor sign-in', 'This page\'s setting'],
       ['so_enabled', '<code>yes</code> or <code>no</code>: whether the security officer account exists', 'This page\'s setting'],
+      ['so_mfa', '<code>yes</code> or <code>no</code>: whether veeamso must use multi-factor sign-in', 'This page\'s setting'],
       ['so_password', 'A password that meets the rules, different from the admin one', 'A new one is generated for this row'],
       ['recovery_token', 'A GUID, or the word <code>generate</code>', 'No token'],
       ['nic1_find_by', '<code>mac</code> or <code>name</code>', 'Worked out from nic1_id'],
@@ -2602,7 +2630,7 @@ footer p + p { margin-top: 6px; }
     }
 
     // Turn one CSV row into a full set of settings, starting from the page's current ones.
-    function rowToSettings(base, row, errors) {
+    function rowToSettings(base, row, errors, gen) {
       const s = JSON.parse(JSON.stringify(base));
       const get = (k) => (row[k] || '').trim();
       const pick = (k, map, label) => {
@@ -2622,13 +2650,21 @@ footer p + p { margin-top: 6px; }
       const delivery = pick('delivery', { iso: 'iso', disc: 'iso', guestinfo: 'guestinfo' }, 'Delivery');
       if (delivery) s.deliveryMode = delivery;
       if (get('single_disk')) { const b = yesNo(get('single_disk')); if (b === null) errors.push('single_disk must be yes or no.'); else s.isSingleDisk = b; }
-      if (get('so_enabled')) { const b = yesNo(get('so_enabled')); if (b === null) errors.push('so_enabled must be yes or no.'); else s.soEnabled = b; }
+      for (const [col, key] of [['so_enabled', 'soEnabled'], ['admin_mfa', 'adminMfa'], ['so_mfa', 'soMfa']]) {
+        if (!get(col)) continue;
+        const b = yesNo(get(col));
+        if (b === null) errors.push(`${col} must be yes or no.`); else s[key] = b;
+      }
       if (get('timezone')) s.timezone = get('timezone');
       if (get('ntp_servers')) s.ntpServers = listCell(get('ntp_servers'));
-      s.adminPassword = get('admin_password') || generateRandomPassword(16);
-      s.soPassword = get('so_password') || generateRandomPassword(16);
+      // Generated values are kept per row, so editing another cell doesn't change them.
+      gen.admin = gen.admin || generateRandomPassword(16);
+      gen.so = gen.so || generateRandomPassword(16);
+      s.adminPassword = get('admin_password') || gen.admin;
+      s.soPassword = get('so_password') || gen.so;
       const token = get('recovery_token');
-      s.soRecoveryToken = !token ? '' : token.toLowerCase() === 'generate' ? newGuid() : token;
+      if (token.toLowerCase() === 'generate') gen.token = gen.token || newGuid();
+      s.soRecoveryToken = !token ? '' : token.toLowerCase() === 'generate' ? gen.token : token;
 
       const adapters = [];
       for (let n = 1; n <= MAX_ADAPTERS; n++) {
@@ -2721,40 +2757,63 @@ footer p + p { margin-top: 6px; }
     }
     let bulkTf = null;
     let bulkSheet = '';
-    function buildBulkSheet(csvText, fileName) {
+    // The table being edited: column names, and one object per row with its cells and the
+    // secrets generated for it. Loading a CSV fills it; every edit rebuilds the outputs.
+    let bulkCols = [...BULK_COLUMNS];
+    let bulkRows = [];
+    let bulkNotes = [];
+    let bulkSource = '';
+
+    function loadBulkCsv(csvText, fileName) {
       const table = parseCsv(csvText);
-      const errors = [];
-      if (table.length < 2) return { errors: [`${fileName} has no rows under the heading row.`], sheet: '', count: 0, tf: null };
+      if (table.length < 2) return `${fileName} has no rows under the heading row.`;
       const header = table[0].map((h) => h.trim().toLowerCase());
+      if (!header.includes('vm_name')) return 'The heading row needs a vm_name column.';
       const known = new Set([...BULK_COLUMNS]);
       for (let n = 3; n <= MAX_ADAPTERS; n++) ['find_by', 'id', 'address', 'gateway', 'dns', 'network'].forEach((f) => known.add(`nic${n}_${f}`));
       const unknown = header.filter((h) => h && !known.has(h));
-      if (unknown.length) errors.push(`Ignored ${unknown.length === 1 ? 'a column' : 'columns'} this page doesn't know: ${unknown.join(', ')}.`);
-      if (!header.includes('vm_name')) return { errors: ['The heading row needs a vm_name column.'], sheet: '', count: 0, tf: null };
+      bulkNotes = unknown.length ? [`Ignored ${unknown.length === 1 ? 'a column' : 'columns'} this page doesn't know: ${unknown.join(', ')}.`] : [];
+      const extra = [];
+      for (let n = 3; n <= MAX_ADAPTERS; n++) {
+        const cols = ['find_by', 'id', 'address', 'gateway', 'dns', 'network'].map((f) => `nic${n}_${f}`);
+        if (cols.some((c) => header.includes(c))) extra.push(...cols);
+      }
+      bulkCols = [...BULK_COLUMNS, ...extra];
+      bulkRows = table.slice(1).map((cells) => {
+        const row = { cells: {}, gen: {} };
+        header.forEach((h, i) => { if (known.has(h)) row.cells[h] = (cells[i] || '').trim(); });
+        return row;
+      });
+      bulkSource = fileName;
+      return '';
+    }
 
+    function buildBulk() {
+      const errors = [...bulkNotes];
+      const rowErrors = bulkRows.map(() => []);
       const base = JSON.parse(JSON.stringify(state));
       const seen = new Set();
       const machines = [];
-      table.slice(1).forEach((cells, idx) => {
-        const row = {};
-        header.forEach((h, i) => { row[h] = cells[i] || ''; });
+      bulkRows.forEach((entry, idx) => {
+        const row = entry.cells;
         const name = (row.vm_name || '').trim();
-        const where = `Row ${idx + 2}${name ? ` (${name})` : ''}`;
-        if (!name) { errors.push(`${where}: vm_name is empty.`); return; }
-        if (seen.has(name.toLowerCase())) { errors.push(`${where}: this vm_name is already used above.`); return; }
-        seen.add(name.toLowerCase());
-        const rowErrors = [];
-        const settings = rowToSettings(base, row, rowErrors);
-        const vmSpec = rowToVmSpec(row, settings, rowErrors);
-        const built = withSettings(settings, () => {
-          const a = generateSeedArtifacts();
-          return { a, problems: collectProblems(a), files: describeFiles(a) };
-        });
-        rowErrors.push(...built.problems);
-        if (rowErrors.length) { rowErrors.forEach((p) => errors.push(`${where}: ${p}`)); return; }
-        machines.push({ name, settings, vmSpec, ...built });
+        const mine = rowErrors[idx];
+        if (!name) mine.push('vm_name is empty.');
+        else if (seen.has(name.toLowerCase())) mine.push('this vm_name is already used above.');
+        else {
+          seen.add(name.toLowerCase());
+          const settings = rowToSettings(base, row, mine, entry.gen);
+          const vmSpec = rowToVmSpec(row, settings, mine);
+          const built = withSettings(settings, () => {
+            const a = generateSeedArtifacts();
+            return { a, problems: collectProblems(a), files: describeFiles(a) };
+          });
+          mine.push(...built.problems);
+          if (!mine.length) machines.push({ name, settings, vmSpec, ...built });
+        }
+        mine.forEach((p) => errors.push(`Row ${idx + 1}${name ? ` (${name})` : ''}: ${p}`));
       });
-      if (!machines.length) return { errors, sheet: '', count: 0, tf: null };
+      if (!machines.length) return { errors, rowErrors, sheet: '', count: 0, tf: null };
 
       const withPowerCli = $('bulkPowerCli').checked;
       const out = [];
@@ -2862,7 +2921,7 @@ footer p + p { margin-top: 6px; }
       }
       const tfCount = Object.keys(tfVars.appliances).length;
       const tf = tfCount ? { count: tfCount, ovaRows, vars: JSON.stringify(tfVars, null, 2) + '\n', site: siteTfvars([...types]) } : null;
-      return { errors, sheet: out.join('\n'), count: machines.length, tf };
+      return { errors, rowErrors, sheet: out.join('\n'), count: machines.length, tf };
     }
 
     $('bulkBtn').addEventListener('click', () => { $('bulkPanel').hidden = !$('bulkPanel').hidden; });
@@ -2872,6 +2931,43 @@ footer p + p { margin-top: 6px; }
       showToast('Saved veeam-seed-bulk-template.csv. Replace the two example rows with your own.');
     });
     $('bulkLoadBtn').addEventListener('click', () => $('bulkFileInput').click());
+    function renderBulkGrid() {
+      $('bulkGridWrap').hidden = !bulkRows.length;
+      $('bulkGridHead').innerHTML = `<tr><th>Row</th><th>Check</th>${bulkCols.map((c) => `<th>${c}</th>`).join('')}<th></th></tr>`;
+      $('bulkGridBody').innerHTML = bulkRows.map((entry, i) => `<tr data-row="${i}">
+        <td class="num">${i + 1}</td><td class="st" id="bulkSt-${i}"></td>
+        ${bulkCols.map((c) => `<td><input type="text" data-col="${c}" aria-label="${c}, row ${i + 1}" value="${escapeHtml(entry.cells[c] || '')}" autocomplete="off" spellcheck="false" /></td>`).join('')}
+        <td><button type="button" class="btn small" data-remove-row="${i}">Remove</button></td></tr>`).join('');
+    }
+
+    function rebuildBulk() {
+      const result = buildBulk();
+      bulkSheet = result.sheet;
+      bulkTf = result.tf;
+      $('bulkTfWrap').hidden = !bulkTf;
+      if (bulkTf) {
+        $('bulkTfNote').textContent = `Creates ${bulkTf.count === 1 ? 'the 1 installer ISO appliance' : `the ${bulkTf.count} installer ISO appliances`} in this table as VMs, attaches the ISOs and sets the guestinfo values.${bulkTf.ovaRows ? ` The ${bulkTf.ovaRows === 1 ? '1 OVA row is' : `${bulkTf.ovaRows} OVA rows are`} left out.` : ''} Put the three files in one empty folder and fill in site.auto.tfvars. The appliances file holds the passwords, and so will the Terraform state.`;
+      }
+      result.rowErrors.forEach((list, i) => {
+        const cell = $(`bulkSt-${i}`);
+        if (!cell) return;
+        cell.textContent = list.length ? (list.length === 1 ? '1 problem' : `${list.length} problems`) : 'OK';
+        cell.title = list.join('\n');
+        cell.parentElement.classList.toggle('bad', list.length > 0);
+      });
+      const badRows = result.rowErrors.filter((l) => l.length).length;
+      const from = bulkSource ? `${bulkSource}: ` : '';
+      setStatus($('bulkSummary'), bulkRows.length
+        ? `${from}${result.count} of ${bulkRows.length} ${bulkRows.length === 1 ? 'row is' : 'rows are'} in the sheet${badRows ? `. Fix the ${badRows === 1 ? 'row' : `${badRows} rows`} marked below, here in the table` : ''}.`
+        : '', badRows || !result.count ? 'bad' : 'ok');
+      $('bulkErrors').hidden = !result.errors.length;
+      $('bulkErrors').innerHTML = result.errors.map((x) => `<li>${escapeHtml(x)}</li>`).join('');
+      $('bulkOutputWrap').hidden = !result.sheet;
+      $('bulkOutput').value = result.sheet;
+    }
+    let bulkTimer = null;
+    const scheduleBulk = () => { clearTimeout(bulkTimer); bulkTimer = setTimeout(rebuildBulk, 250); };
+
     $('bulkFileInput').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
@@ -2879,22 +2975,56 @@ footer p + p { margin-top: 6px; }
       const reader = new FileReader();
       reader.onerror = () => showToast(`Couldn't read ${file.name}. Choose the file again.`, 'error');
       reader.onload = () => {
-        const result = buildBulkSheet(String(reader.result), file.name);
-        bulkSheet = result.sheet;
-        bulkTf = result.tf;
-        $('bulkTfWrap').hidden = !bulkTf;
-        if (bulkTf) {
-          $('bulkTfNote').textContent = `Creates ${bulkTf.count === 1 ? 'the 1 installer ISO appliance' : `the ${bulkTf.count} installer ISO appliances`} in this CSV as VMs, attaches the ISOs and sets the guestinfo values.${bulkTf.ovaRows ? ` The ${bulkTf.ovaRows === 1 ? '1 OVA row is' : `${bulkTf.ovaRows} OVA rows are`} left out.` : ''} Put the three files in one empty folder and fill in site.auto.tfvars. The appliances file holds the passwords, and so will the Terraform state.`;
-        }
-        const blocked = result.errors.filter((x) => x.startsWith('Row ')).length;
-        setStatus($('bulkSummary'), `${file.name}: ${result.count} ${result.count === 1 ? 'appliance' : 'appliances'} in the sheet${blocked ? `, ${blocked} ${blocked === 1 ? 'problem' : 'problems'} to fix in the spreadsheet` : ''}.`, result.count && !blocked ? 'ok' : 'bad');
-        $('bulkErrors').hidden = !result.errors.length;
-        $('bulkErrors').innerHTML = result.errors.map((x) => `<li>${escapeHtml(x)}</li>`).join('');
-        $('bulkOutputWrap').hidden = !result.sheet;
-        $('bulkOutput').value = result.sheet;
+        const problem = loadBulkCsv(String(reader.result), file.name);
+        if (problem) { showToast(problem, 'error'); return; }
+        renderBulkGrid();
+        rebuildBulk();
       };
       reader.readAsText(file);
     });
+    $('bulkGridBody').addEventListener('input', (e) => {
+      const col = e.target.getAttribute('data-col');
+      if (!col) return;
+      const entry = bulkRows[Number(e.target.closest('tr').getAttribute('data-row'))];
+      entry.cells[col] = e.target.value;
+      scheduleBulk();
+    });
+    $('bulkGridBody').addEventListener('click', (e) => {
+      const i = e.target.getAttribute && e.target.getAttribute('data-remove-row');
+      if (i === null || i === undefined) return;
+      bulkRows.splice(Number(i), 1);
+      renderBulkGrid();
+      rebuildBulk();
+    });
+    $('bulkAddRowBtn').addEventListener('click', () => {
+      bulkRows.push({ cells: {}, gen: {} });
+      renderBulkGrid();
+      rebuildBulk();
+      const last = $('bulkGridBody').lastElementChild;
+      if (last) last.querySelector('input').focus();
+    });
+    $('bulkStartBtn').addEventListener('click', () => {
+      if (!bulkRows.length) { bulkCols = [...BULK_COLUMNS]; bulkNotes = []; bulkSource = ''; }
+      $('bulkAddRowBtn').click();
+    });
+    $('bulkSaveCsvBtn').addEventListener('click', () => {
+      const withSecrets = $('bulkCsvSecrets').checked;
+      const lines = [bulkCols.map(csvCell).join(',')];
+      for (const entry of bulkRows) {
+        const cells = { ...entry.cells };
+        if (withSecrets) {
+          if (!cells.admin_password && entry.gen.admin) cells.admin_password = entry.gen.admin;
+          if (!cells.so_password && entry.gen.so) cells.so_password = entry.gen.so;
+          if ((cells.recovery_token || '').toLowerCase() === 'generate' && entry.gen.token) cells.recovery_token = entry.gen.token;
+        }
+        lines.push(bulkCols.map((c) => csvCell(cells[c] || '')).join(','));
+      }
+      const name = (bulkSource || 'veeam-seed-bulk.csv').replace(/\.csv$/i, '') + '-edited.csv';
+      triggerFileDownload(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), name);
+      showToast(withSecrets ? `Saved ${name}, with the passwords in it.` : `Saved ${name}.`);
+    });
+    $('bulkPowerCli').addEventListener('change', () => { if (bulkRows.length) rebuildBulk(); });
+
     document.addEventListener('click', (e) => {
       const btn = e.target.closest && e.target.closest('[data-tf]');
       if (!btn || !bulkTf) return;
