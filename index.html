@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Veeam v13.2 seed builder, version 1.6.2. Unofficial community tool, not a Veeam product.
+  Veeam v13.2 seed builder, version 1.7. Unofficial community tool, not a Veeam product.
   MIT License, Copyright (c) 2026 Edward Howard. See LICENSE.
   Embedded fonts: IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.
 -->
@@ -92,6 +92,7 @@ table.legend th, table.legend td { text-align: left; vertical-align: top; paddin
 table.legend th { font-weight: 600; }
 table.legend td:first-child { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
 #bulkOutput { max-width: none; margin-top: 12px; font-size: 13px; line-height: 1.5; }
+.tf { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule); }
 .bulk-errors { margin: 8px 0 0 1.2em; font-size: 14px; color: var(--red); }
 .bulk-errors li + li { margin-top: 3px; }
 .cmds { margin-top: 14px; border-top: 1px solid var(--disc-rule); padding-top: 10px; }
@@ -348,6 +349,15 @@ footer p + p { margin-top: 6px; }
         <button id="bulkCopyBtn" type="button" class="btn">Copy the sheet</button>
         <button id="bulkSaveBtn" type="button" class="btn">Save as a text file</button>
         <span class="hint">The sheet contains every password. Treat it like the passwords themselves.</span>
+      </div>
+      <div id="bulkTfWrap" class="tf" hidden>
+        <p class="label">Terraform for vSphere</p>
+        <p id="bulkTfNote" class="hint" style="margin-top:4px; max-width:80ch"></p>
+        <div class="inline" style="margin-top:8px">
+          <button type="button" class="btn" data-tf="main">Save main.tf</button>
+          <button type="button" class="btn" data-tf="site">Save site.auto.tfvars</button>
+          <button type="button" class="btn" data-tf="vars">Save appliances.auto.tfvars.json</button>
+        </div>
       </div>
     </div>
   </section>
@@ -711,6 +721,27 @@ footer p + p { margin-top: 6px; }
         </div>
       </details>
 
+      <details id="guide-terraform">
+        <summary>Creating the VMs with Terraform</summary>
+        <div>
+          <p>For installer ISO appliances on vSphere, Bulk build also offers three Terraform files. They create every VM in the CSV to one definition, with UEFI firmware, VMXNET3 adapters, the installer ISO on the first CD drive, the seed disc on the second and the guestinfo values set.</p>
+          <ol>
+            <li>Load your CSV in Bulk build, then save <code>main.tf</code>, <code>site.auto.tfvars</code> and <code>appliances.auto.tfvars.json</code> into one empty folder.</li>
+            <li>Build the seed discs listed in the deployment sheet and upload them, with the Veeam installer ISO, to the ISO datastore folder.</li>
+            <li>Fill in <code>site.auto.tfvars</code>: every <code>REPLACE_ME</code>.</li>
+            <li>Run <code>terraform init</code>, then <code>terraform apply</code>. The VMs power on and install.</li>
+            <li>When every appliance shows its sign-in screen, run <code>terraform apply -var finished=true</code>. That clears the guestinfo values and removes the CD drives, restarting each VM.</li>
+          </ol>
+          <ul>
+            <li><strong>MAC addresses:</strong> an adapter found by MAC gets that MAC as a static address on the VM, so the two always agree.</li>
+            <li><strong>Interface names:</strong> every VM is built the same way, so one test VM tells you the name for all of them. It follows from the <code>guest_id</code> in the site file.</li>
+            <li><strong>Sizes and port groups:</strong> the <code>cpus</code>, <code>memory_gb</code>, <code>disks_gb</code> and <code>nic1_network</code> columns set them per VM. Blank cells use the site file's defaults.</li>
+            <li><strong>Secrets:</strong> the appliances file and the Terraform state both contain the passwords.</li>
+          </ul>
+          <p>The Terraform definition was validated against the vSphere provider's schema, but it has not been run against a real vCenter. Try it on one VM first. Do not run the clean-up step while any appliance is still installing.</p>
+        </div>
+      </details>
+
       <details id="guide-nofiles">
         <summary>Sites where no files can be sent in</summary>
         <div>
@@ -752,7 +783,7 @@ footer p + p { margin-top: 6px; }
   </main>
 
   <footer>
-    <p>Version 1.6.2, 16 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.7, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -2495,13 +2526,14 @@ footer p + p { margin-top: 6px; }
      */
     const BULK_COLUMNS = [
       'vm_name', 'hostname', 'appliance', 'via_role', 'single_disk', 'install_mode', 'delivery', 'timezone', 'ntp_servers',
+      'cpus', 'memory_gb', 'disks_gb',
       'admin_password', 'so_enabled', 'so_password', 'recovery_token',
-      'nic1_find_by', 'nic1_id', 'nic1_address', 'nic1_gateway', 'nic1_dns',
-      'nic2_find_by', 'nic2_id', 'nic2_address', 'nic2_gateway', 'nic2_dns'
+      'nic1_find_by', 'nic1_id', 'nic1_address', 'nic1_gateway', 'nic1_dns', 'nic1_network',
+      'nic2_find_by', 'nic2_id', 'nic2_address', 'nic2_gateway', 'nic2_dns', 'nic2_network'
     ];
     const BULK_TEMPLATE_ROWS = [
-      ['example-via-01', 'via-01.example.internal', 'via-iso', 'vbproxy', 'no', 'install', 'guestinfo', 'Europe/London', 'pool.ntp.org', '', 'yes', '', '', 'name', 'ens34', '192.0.2.21/24', '192.0.2.1', '192.0.2.10', '', '', '', '', ''],
-      ['example-via-02', 'via-02.example.internal', 'via-iso', 'veeam-lhr', 'no', 'install', 'iso', 'Europe/London', 'pool.ntp.org', '', 'yes', '', 'generate', 'mac', '00:50:56:00:00:02', '192.0.2.22/24', '192.0.2.1', '192.0.2.10', 'mac', '00:50:56:00:00:03', '198.51.100.22/24', '', '']
+      ['example-via-01', 'via-01.example.internal', 'via-iso', 'vbproxy', 'no', 'install', 'guestinfo', 'Europe/London', 'pool.ntp.org', '', '', '', '', 'yes', '', '', 'name', 'ens34', '192.0.2.21/24', '192.0.2.1', '192.0.2.10', '', '', '', '', '', '', ''],
+      ['example-via-02', 'via-02.example.internal', 'via-iso', 'veeam-lhr', 'no', 'install', 'iso', 'Europe/London', 'pool.ntp.org', '8', '16', '240;240', '', 'yes', '', 'generate', 'mac', '00:50:56:00:00:02', '192.0.2.22/24', '192.0.2.1', '192.0.2.10', '', 'mac', '00:50:56:00:00:03', '198.51.100.22/24', '', '', 'Backup']
     ];
     const APPLIANCE_ALIASES = { 'vbr-iso': 'vbr-iso', 'vsa-iso': 'vbr-iso', 'vbr': 'vbr-iso', 'vsa': 'vbr-iso', 'vbr-ova': 'vbr-ova', 'vsa-ova': 'vbr-ova', 'ova': 'vbr-ova', 'em-iso': 'em-iso', 'em': 'em-iso', 'via-iso': 'via-iso', 'via': 'via-iso' };
     const APPLIANCE_NAMES = { 'vbr-iso': 'Backup & Replication, installer ISO', 'vbr-ova': 'Backup & Replication, OVA', 'em-iso': 'Enterprise Manager, installer ISO', 'via-iso': 'Infrastructure Appliance, installer ISO' };
@@ -2527,7 +2559,10 @@ footer p + p { margin-top: 6px; }
       ['nic1_address', 'An IPv4 address and prefix, such as 10.0.0.50/24', 'That adapter uses DHCP (MAC adapters only)'],
       ['nic1_gateway', 'An IPv4 address inside the adapter\'s subnet', 'No gateway on that adapter'],
       ['nic1_dns', 'One or more IP addresses, separated by semicolons', 'No DNS servers on that adapter'],
-      ['nic2_… to nic8_…', 'The same five columns for further adapters. The template has nic2; add more as needed', 'No further adapter']
+      ['nic1_network', 'Terraform only: the port group for this adapter', 'The default network in site.auto.tfvars'],
+      ['nic2_… to nic8_…', 'The same six columns for further adapters. The template has nic2; add more as needed', 'No further adapter'],
+      ['cpus, memory_gb', 'Terraform only: whole numbers', 'The defaults in site.auto.tfvars'],
+      ['disks_gb', 'Terraform only: disk sizes in GB, first disk first, separated by semicolons, such as 240;240', 'The default in site.auto.tfvars']
     ];
     $('bulkLegendBody').innerHTML = BULK_LEGEND.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
 
@@ -2610,6 +2645,33 @@ footer p + p { margin-top: 6px; }
       return s;
     }
 
+    // The parts of a row that only Terraform uses: VM size and port groups.
+    function rowToVmSpec(row, settings, errors) {
+      const get = (k) => (row[k] || '').trim();
+      const whole = (k) => {
+        const v = get(k);
+        if (!v) return null;
+        if (!/^[1-9]\d*$/.test(v)) { errors.push(`${k} must be a whole number.`); return null; }
+        return Number(v);
+      };
+      const spec = { cpus: whole('cpus'), memory_gb: whole('memory_gb'), disks_gb: null, nics: [] };
+      if (get('disks_gb')) {
+        const parts = get('disks_gb').split(/[;,\s]+/).filter(Boolean);
+        if (parts.every((p) => /^[1-9]\d*$/.test(p))) spec.disks_gb = parts.map(Number);
+        else errors.push('disks_gb must be whole numbers separated by semicolons, such as 240;240.');
+      }
+      if (settings.netMode === 'static') {
+        let n = 0;
+        for (let i = 1; i <= MAX_ADAPTERS; i++) {
+          const present = ['id', 'address', 'gateway', 'dns'].some((f) => get(`nic${i}_${f}`));
+          if (!present) continue;
+          const ad = settings.adapters[n++];
+          spec.nics.push({ network: get(`nic${i}_network`) || null, mac: ad.matchBy === 'mac' ? ad.mac.trim().toLowerCase().replace(/-/g, ':') : null });
+        }
+      } else spec.nics.push({ network: get('nic1_network') || null, mac: null });
+      return spec;
+    }
+
     // Run the page's own generator and checks against another set of settings.
     function withSettings(settings, fn) {
       const saved = JSON.parse(JSON.stringify(state));
@@ -2620,17 +2682,55 @@ footer p + p { margin-top: 6px; }
       }
     }
 
+    const MAIN_TF = "# Veeam appliances on vSphere, one VM per entry in var.appliances.\n# Generated by the unofficial Veeam v13.2 seed builder. Not a Veeam product.\n#\n# Files:\n#   main.tf                        this file, the same for every run\n#   site.auto.tfvars               your vCenter, datastore and ISO details (edit this)\n#   appliances.auto.tfvars.json    one entry per VM, generated from your CSV\n#\n# Use:\n#   terraform init\n#   terraform apply                          creates the VMs and starts the installs\n#   terraform apply -var finished=true       after every appliance shows its sign-in\n#                                            screen: clears the guestinfo values and\n#                                            removes the CD drives (the VMs restart)\n#\n# The guestinfo values contain the passwords and are stored in the Terraform state.\n# Protect terraform.tfstate and appliances.auto.tfvars.json like the passwords.\n\nterraform {\n  required_version = \">= 1.3\"\n  required_providers {\n    vsphere = {\n      source  = \"vmware/vsphere\"\n      version = \">= 2.3.0\" # two CD drives need 2.3.0 or later\n    }\n  }\n}\n\nvariable \"vcenter\" {\n  type        = string\n  description = \"vCenter Server name or address\"\n}\nvariable \"vsphere_user\" {\n  type = string\n}\nvariable \"vsphere_password\" {\n  type      = string\n  sensitive = true\n}\nvariable \"allow_unverified_ssl\" {\n  type    = bool\n  default = false\n}\nvariable \"datacenter\" {\n  type = string\n}\nvariable \"cluster\" {\n  type = string\n}\nvariable \"datastore\" {\n  type        = string\n  description = \"Datastore for the VMs\"\n}\nvariable \"vm_folder\" {\n  type        = string\n  default     = null\n  description = \"VM folder path, or null for the datacenter root\"\n}\nvariable \"iso_datastore\" {\n  type        = string\n  description = \"Datastore that holds the ISOs\"\n}\nvariable \"iso_folder\" {\n  type        = string\n  default     = \"iso\"\n  description = \"Folder on the ISO datastore, with no leading or trailing slash\"\n}\nvariable \"installer_iso\" {\n  type        = map(string)\n  description = \"Installer ISO file name for each appliance type used: via-iso, vbr-iso, em-iso\"\n}\nvariable \"default_network\" {\n  type        = string\n  description = \"Port group for any adapter that does not name one\"\n}\nvariable \"guest_id\" {\n  type        = string\n  default     = \"rhel9_64Guest\"\n  description = \"Guest OS type. It decides the virtual hardware layout, and with it the interface name the appliance sees.\"\n}\nvariable \"default_cpus\" {\n  type = number\n}\nvariable \"default_memory_gb\" {\n  type = number\n}\nvariable \"default_disks_gb\" {\n  type        = list(number)\n  description = \"Disk sizes in GB, first disk first. Use Veeam's system requirements.\"\n}\nvariable \"finished\" {\n  type        = bool\n  default     = false\n  description = \"Set true once every appliance shows its sign-in screen, then apply again to clean up.\"\n}\n\nvariable \"appliances\" {\n  description = \"One entry per VM, keyed by VM name\"\n  type = map(object({\n    appliance = string # via-iso, vbr-iso or em-iso\n    seed_iso  = string # second CD: the Stage 1 disc, or this VM's full seed disc\n    guestinfo = bool   # true when Stage 2 comes from guestinfo\n    cpus      = optional(number)\n    memory_gb = optional(number)\n    disks_gb  = optional(list(number))\n    nics = list(object({\n      network = optional(string) # port group; null uses default_network\n      mac     = optional(string) # static MAC; null lets vSphere assign one\n    }))\n  }))\n}\n\nvariable \"guestinfo\" {\n  description = \"Base64 user data and metadata per VM. Contains the passwords.\"\n  sensitive   = true\n  type = map(object({\n    userdata = string\n    metadata = string\n  }))\n  default = {}\n}\n\nprovider \"vsphere\" {\n  vsphere_server       = var.vcenter\n  user                 = var.vsphere_user\n  password             = var.vsphere_password\n  allow_unverified_ssl = var.allow_unverified_ssl\n}\n\nlocals {\n  networks = toset(flatten([\n    for vm in var.appliances : [for nic in vm.nics : coalesce(nic.network, var.default_network)]\n  ]))\n}\n\ndata \"vsphere_datacenter\" \"dc\" {\n  name = var.datacenter\n}\ndata \"vsphere_compute_cluster\" \"cluster\" {\n  name          = var.cluster\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_datastore\" \"vm\" {\n  name          = var.datastore\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_datastore\" \"iso\" {\n  name          = var.iso_datastore\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_network\" \"net\" {\n  for_each      = local.networks\n  name          = each.key\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\n\nresource \"vsphere_virtual_machine\" \"appliance\" {\n  for_each = var.appliances\n\n  name             = each.key\n  folder           = var.vm_folder\n  resource_pool_id = data.vsphere_compute_cluster.cluster.resource_pool_id\n  datastore_id     = data.vsphere_datastore.vm.id\n\n  num_cpus = coalesce(each.value.cpus, var.default_cpus)\n  memory   = coalesce(each.value.memory_gb, var.default_memory_gb) * 1024\n  guest_id = var.guest_id\n  firmware = \"efi\" # the appliance installer needs UEFI\n\n  dynamic \"network_interface\" {\n    for_each = each.value.nics\n    content {\n      network_id     = data.vsphere_network.net[coalesce(network_interface.value.network, var.default_network)].id\n      adapter_type   = \"vmxnet3\"\n      use_static_mac = network_interface.value.mac != null\n      mac_address    = network_interface.value.mac\n    }\n  }\n\n  dynamic \"disk\" {\n    for_each = coalesce(each.value.disks_gb, var.default_disks_gb)\n    content {\n      label            = \"disk${disk.key}\"\n      unit_number      = disk.key\n      size             = disk.value\n      thin_provisioned = true\n    }\n  }\n\n  # First CD: the Veeam installer. Second CD: the seed disc. Both go once finished.\n  dynamic \"cdrom\" {\n    for_each = var.finished ? [] : [var.installer_iso[each.value.appliance], each.value.seed_iso]\n    content {\n      datastore_id = data.vsphere_datastore.iso.id\n      path         = \"${var.iso_folder}/${cdrom.value}\"\n    }\n  }\n\n  # Stage 2 settings. An empty value removes the key from the VM.\n  extra_config = each.value.guestinfo ? {\n    \"guestinfo.userdata\"          = var.finished ? \"\" : var.guestinfo[each.key].userdata\n    \"guestinfo.userdata.encoding\" = var.finished ? \"\" : \"base64\"\n    \"guestinfo.metadata\"          = var.finished ? \"\" : var.guestinfo[each.key].metadata\n    \"guestinfo.metadata.encoding\" = var.finished ? \"\" : \"base64\"\n  } : {}\n\n  # Do not wait for the guest: the first boot is a long unattended install.\n  wait_for_guest_net_timeout = 0\n  wait_for_guest_ip_timeout  = 0\n}\n\noutput \"appliances\" {\n  value = { for name, vm in vsphere_virtual_machine.appliance : name => vm.moid }\n}\n";
+    const INSTALLER_HINTS = { 'via-iso': 'VeeamInfrastructureAppliance_13.2.x.iso', 'vbr-iso': 'VeeamSoftwareAppliance_13.2.x.iso', 'em-iso': 'VeeamSoftwareAppliance_13.2.x.iso' };
+    // A site file for the person running Terraform to fill in. REPLACE_ME is not valid
+    // Terraform, so a value left unset stops the plan with a clear message.
+    function siteTfvars(types) {
+      const pad = (k) => k.padEnd(20);
+      return [
+        '# Your site. Replace every REPLACE_ME, then run: terraform init, terraform apply',
+        `${pad('vcenter')} = "REPLACE_ME"`,
+        `${pad('vsphere_user')} = "REPLACE_ME"`,
+        '# Leave the password out of this file and set it in the shell instead:',
+        '#   export TF_VAR_vsphere_password=...   (PowerShell: $env:TF_VAR_vsphere_password = "...")',
+        `${pad('allow_unverified_ssl')} = false`,
+        '',
+        `${pad('datacenter')} = "REPLACE_ME"`,
+        `${pad('cluster')} = "REPLACE_ME"`,
+        `${pad('datastore')} = "REPLACE_ME"`,
+        `${pad('default_network')} = "REPLACE_ME"`,
+        '',
+        '# Where the ISOs are. Upload the installer and every seed disc from the sheet here.',
+        `${pad('iso_datastore')} = "REPLACE_ME"`,
+        `${pad('iso_folder')} = "iso"`,
+        'installer_iso = {',
+        ...types.map((type) => `  "${type}" = "REPLACE_ME" # file name, such as ${INSTALLER_HINTS[type]}`),
+        '}',
+        '',
+        "# Used by any VM whose CSV row leaves the size blank. Take these from Veeam's system requirements.",
+        `${pad('default_cpus')} = REPLACE_ME`,
+        `${pad('default_memory_gb')} = REPLACE_ME`,
+        `${pad('default_disks_gb')} = [REPLACE_ME, REPLACE_ME]`,
+        '',
+        '# The guest OS type decides the virtual hardware layout, and with it the interface',
+        '# name the appliance sees. Build one VM, check the name on its console, then keep this fixed.',
+        `${pad('guest_id')} = "rhel9_64Guest"`,
+        ''
+      ].join('\n');
+    }
+    let bulkTf = null;
     let bulkSheet = '';
     function buildBulkSheet(csvText, fileName) {
       const table = parseCsv(csvText);
       const errors = [];
-      if (table.length < 2) return { errors: [`${fileName} has no rows under the heading row.`], sheet: '', count: 0 };
+      if (table.length < 2) return { errors: [`${fileName} has no rows under the heading row.`], sheet: '', count: 0, tf: null };
       const header = table[0].map((h) => h.trim().toLowerCase());
       const known = new Set([...BULK_COLUMNS]);
-      for (let n = 3; n <= MAX_ADAPTERS; n++) ['find_by', 'id', 'address', 'gateway', 'dns'].forEach((f) => known.add(`nic${n}_${f}`));
+      for (let n = 3; n <= MAX_ADAPTERS; n++) ['find_by', 'id', 'address', 'gateway', 'dns', 'network'].forEach((f) => known.add(`nic${n}_${f}`));
       const unknown = header.filter((h) => h && !known.has(h));
       if (unknown.length) errors.push(`Ignored ${unknown.length === 1 ? 'a column' : 'columns'} this page doesn't know: ${unknown.join(', ')}.`);
-      if (!header.includes('vm_name')) return { errors: ['The heading row needs a vm_name column.'], sheet: '', count: 0 };
+      if (!header.includes('vm_name')) return { errors: ['The heading row needs a vm_name column.'], sheet: '', count: 0, tf: null };
 
       const base = JSON.parse(JSON.stringify(state));
       const seen = new Set();
@@ -2645,15 +2745,16 @@ footer p + p { margin-top: 6px; }
         seen.add(name.toLowerCase());
         const rowErrors = [];
         const settings = rowToSettings(base, row, rowErrors);
+        const vmSpec = rowToVmSpec(row, settings, rowErrors);
         const built = withSettings(settings, () => {
           const a = generateSeedArtifacts();
           return { a, problems: collectProblems(a), files: describeFiles(a) };
         });
         rowErrors.push(...built.problems);
         if (rowErrors.length) { rowErrors.forEach((p) => errors.push(`${where}: ${p}`)); return; }
-        machines.push({ name, settings, ...built });
+        machines.push({ name, settings, vmSpec, ...built });
       });
-      if (!machines.length) return { errors, sheet: '', count: 0 };
+      if (!machines.length) return { errors, sheet: '', count: 0, tf: null };
 
       const withPowerCli = $('bulkPowerCli').checked;
       const out = [];
@@ -2745,7 +2846,23 @@ footer p + p { margin-top: 6px; }
         }
       }
       out.push('');
-      return { errors, sheet: out.join('\n'), count: machines.length };
+
+      // Terraform: installer ISO appliances only. The OVA is deployed differently.
+      const tfVars = { appliances: {}, guestinfo: {} };
+      const types = new Set();
+      let ovaRows = 0;
+      for (const m of machines) {
+        if (!m.a.includeAutoinstall) { ovaRows++; continue; }
+        const gi = m.settings.deliveryMode === 'guestinfo';
+        const entry = { appliance: m.settings.targetRole, seed_iso: gi ? m.stage1Iso : m.seedIso, guestinfo: gi, nics: m.vmSpec.nics };
+        for (const k of ['cpus', 'memory_gb', 'disks_gb']) if (m.vmSpec[k] !== null) entry[k] = m.vmSpec[k];
+        tfVars.appliances[m.name] = entry;
+        types.add(m.settings.targetRole);
+        if (gi) tfVars.guestinfo[m.name] = { userdata: utf8ToBase64(m.files['user-data'].content), metadata: utf8ToBase64(m.files['meta-data'].content) };
+      }
+      const tfCount = Object.keys(tfVars.appliances).length;
+      const tf = tfCount ? { count: tfCount, ovaRows, vars: JSON.stringify(tfVars, null, 2) + '\n', site: siteTfvars([...types]) } : null;
+      return { errors, sheet: out.join('\n'), count: machines.length, tf };
     }
 
     $('bulkBtn').addEventListener('click', () => { $('bulkPanel').hidden = !$('bulkPanel').hidden; });
@@ -2764,6 +2881,11 @@ footer p + p { margin-top: 6px; }
       reader.onload = () => {
         const result = buildBulkSheet(String(reader.result), file.name);
         bulkSheet = result.sheet;
+        bulkTf = result.tf;
+        $('bulkTfWrap').hidden = !bulkTf;
+        if (bulkTf) {
+          $('bulkTfNote').textContent = `Creates ${bulkTf.count === 1 ? 'the 1 installer ISO appliance' : `the ${bulkTf.count} installer ISO appliances`} in this CSV as VMs, attaches the ISOs and sets the guestinfo values.${bulkTf.ovaRows ? ` The ${bulkTf.ovaRows === 1 ? '1 OVA row is' : `${bulkTf.ovaRows} OVA rows are`} left out.` : ''} Put the three files in one empty folder and fill in site.auto.tfvars. The appliances file holds the passwords, and so will the Terraform state.`;
+        }
         const blocked = result.errors.filter((x) => x.startsWith('Row ')).length;
         setStatus($('bulkSummary'), `${file.name}: ${result.count} ${result.count === 1 ? 'appliance' : 'appliances'} in the sheet${blocked ? `, ${blocked} ${blocked === 1 ? 'problem' : 'problems'} to fix in the spreadsheet` : ''}.`, result.count && !blocked ? 'ok' : 'bad');
         $('bulkErrors').hidden = !result.errors.length;
@@ -2772,6 +2894,14 @@ footer p + p { margin-top: 6px; }
         $('bulkOutput').value = result.sheet;
       };
       reader.readAsText(file);
+    });
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest && e.target.closest('[data-tf]');
+      if (!btn || !bulkTf) return;
+      const which = btn.getAttribute('data-tf');
+      const file = { main: ['main.tf', MAIN_TF], site: ['site.auto.tfvars', bulkTf.site], vars: ['appliances.auto.tfvars.json', bulkTf.vars] }[which];
+      triggerFileDownload(new Blob([file[1]], { type: 'text/plain;charset=utf-8' }), file[0]);
+      showToast(`Saved ${file[0]}.`);
     });
     $('bulkCopyBtn').addEventListener('click', () => copyTextToClipboard(bulkSheet, 'Copied the deployment sheet.'));
     $('bulkSaveBtn').addEventListener('click', () => {

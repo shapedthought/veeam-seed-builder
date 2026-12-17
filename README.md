@@ -52,6 +52,13 @@ and troubleshooting.
 and produces one plain-text deployment sheet: settings, generated passwords,
 steps, and either the guestinfo values or the commands to build each seed disc.
 
+For installer ISO appliances on vSphere, Bulk build also saves three Terraform
+files (`main.tf`, `site.auto.tfvars`, `appliances.auto.tfvars.json`) that create
+every VM in the CSV, attach the ISOs and set the guestinfo values. A second
+`terraform apply -var finished=true` clears the values and removes the CD
+drives. The definition validates against the `vmware/vsphere` provider but has
+not been run against a real vCenter.
+
 For sites where no files can be sent in, every disc the page can download can
 also be built from a few Linux commands (`xorriso` or `genisoimage`), shown
 under each download button and included in the bulk sheet.
