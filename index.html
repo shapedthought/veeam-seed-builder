@@ -92,7 +92,10 @@ table.legend th, table.legend td { text-align: left; vertical-align: top; paddin
 table.legend th { font-weight: 600; }
 table.legend td:first-child { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
 table.legend.sums td:first-child { font-family: var(--sans); font-size: 14px; white-space: normal; min-width: 180px; }
-#bulkOutput { max-width: none; margin-top: 12px; font-size: 13px; line-height: 1.5; }
+#bulkOutput, #bulkCreds { max-width: none; margin-top: 12px; font-size: 13px; line-height: 1.5; }
+.bulk-secrets { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.bulk-secrets .check { margin: 0; }
+.bulk-secrets .hint { display: block; margin: 2px 0 8px 26px; max-width: 76ch; }
 .grid-scroll { overflow: auto; max-height: 420px; margin-top: 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--field); }
 table.grid { border-collapse: collapse; font-size: 13px; }
 table.grid th { position: sticky; top: 0; z-index: 1; background: var(--surface); font: 600 12px/1.3 var(--mono); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
@@ -361,7 +364,7 @@ footer p + p { margin-top: 6px; }
       </div>
     </details>
     <div id="bulkGridWrap" hidden>
-      <p class="hint" style="margin-top:14px; max-width:80ch">Edit any cell here and the sheet updates. A row with a problem is marked, and the list under the table says what's wrong. Generated passwords stay the same while you edit.</p>
+      <p class="hint" style="margin-top:14px; max-width:80ch">Edit any cell here and the sheet updates. A row with a problem is marked, and the list under the table says what's wrong. Generated passwords stay the same while you edit. Password and token cells show dots until you tick "Show passwords on screen".</p>
       <div class="grid-scroll"><table class="grid">
         <thead id="bulkGridHead"></thead>
         <tbody id="bulkGridBody"></tbody>
@@ -372,6 +375,12 @@ footer p + p { margin-top: 6px; }
         <label class="check" style="margin:0"><input id="bulkCsvSecrets" type="checkbox" /> Include the generated passwords in the CSV</label>
       </div>
     </div>
+    <div class="bulk-secrets">
+      <label class="check"><input id="bulkShow" type="checkbox" /> Show passwords on screen</label>
+      <span class="hint">Off, the table and the previews below show dots in place of passwords, recovery tokens and encoded user data. Copy and Save always give the real text.</span>
+      <label class="check"><input id="bulkHash" type="checkbox" /> Store the passwords as hashes, and put the passwords in a separate credentials sheet</label>
+      <span class="hint">The deployment sheet, the discs, the guestinfo values and the Terraform files then hold salted SHA-512 hashes, not passwords. This is the same setting as "Store the passwords as hashes" under the accounts. Try it on one appliance first.</span>
+    </div>
     <p id="bulkSummary" class="status" hidden></p>
     <ul id="bulkErrors" class="bulk-errors" hidden></ul>
     <div id="bulkOutputWrap" hidden>
@@ -379,7 +388,17 @@ footer p + p { margin-top: 6px; }
       <div class="inline" style="margin-top:8px">
         <button id="bulkCopyBtn" type="button" class="btn">Copy the sheet</button>
         <button id="bulkSaveBtn" type="button" class="btn">Save as a text file</button>
-        <span class="hint">The sheet contains every password. Treat it like the passwords themselves.</span>
+        <span id="bulkSheetHint" class="hint"></span>
+      </div>
+      <div id="bulkCredsWrap" hidden>
+        <p class="label" style="margin-top:18px">Credentials sheet</p>
+        <p class="hint" style="margin-top:4px; max-width:80ch">The passwords for the appliances above. Send it by a different route from the deployment sheet, or put the values straight into a password manager.</p>
+        <textarea id="bulkCreds" class="mono" rows="8" readonly spellcheck="false" wrap="off" aria-label="Credentials sheet"></textarea>
+        <div class="inline" style="margin-top:8px">
+          <button id="bulkCredsCopyBtn" type="button" class="btn">Copy the credentials</button>
+          <button id="bulkCredsSaveBtn" type="button" class="btn">Save as a text file</button>
+          <span class="hint">Treat this sheet like the passwords themselves.</span>
+        </div>
       </div>
       <div id="bulkTfWrap" class="tf" hidden>
         <p class="label">Terraform for vSphere</p>
@@ -606,6 +625,9 @@ footer p + p { margin-top: 6px; }
             </div>
           </div>
 
+          <label class="check" style="margin-top:16px"><input id="hashPwToggle" type="checkbox" /> Store the passwords as hashes <code>isPasswordCrypted</code></label>
+          <p class="hint" style="margin:2px 0 0 26px; max-width:70ch">The disc or guestinfo value then holds a salted SHA-512 hash, not the password, so nobody can read the password back out of it. You still sign in with the password shown here. The recovery token cannot be hashed. New in version 1.10: try it on one appliance before you rely on it.</p>
+
           <details class="more">
             <summary>Time, license and overrides</summary>
             <div>
@@ -736,6 +758,7 @@ footer p + p { margin-top: 6px; }
         <div>
           <ul>
             <li><strong>Passwords</strong> are generated when the page loads and stay hidden until you choose Show. Copy each into your password manager before you deploy. They need 15 or more characters with upper case, lower case, a digit and a symbol, no more than four characters of one kind in a row, and the two accounts must differ.</li>
+            <li><strong>Hashed passwords:</strong> tick "Store the passwords as hashes" and the answer file carries a salted SHA-512 hash of each password with <code>isPasswordCrypted</code> set, the form Linux itself stores. The disc, the guestinfo value and any Terraform file then hold nothing a reader can sign in with, and you still sign in with the password itself. The hash is worked out in this page. The appliance cannot check the strength of a password it only sees as a hash, so this page still applies the rules above. The recovery token and the license are not hashed. Try it on one appliance first.</li>
             <li><strong>Multi-factor sign-in</strong> is on by default. Each account enrols its authenticator the first time it signs in.</li>
             <li><strong>The security officer</strong> is the second approver for sensitive actions. A Hardened Repository with the security officer switched off must keep multi-factor sign-in on for <code>veeamadmin</code>.</li>
             <li><strong>The recovery token</strong> is optional. If you generate one, keep a copy, because this page never saves it.</li>
@@ -769,6 +792,8 @@ footer p + p { margin-top: 6px; }
           <ul>
             <li><strong>Fixing rows:</strong> the loaded rows appear as a table you can edit in place. A row with a problem is marked, and the list underneath says what is wrong. You can also add and remove rows, start with an empty table, and save the table back to a CSV.</li>
             <li><strong>Passwords:</strong> leave the password columns empty and each appliance gets its own generated pair, shown in the sheet. They stay the same while you edit. Tick "Include the generated passwords in the CSV" when saving if you want to reload the same ones later.</li>
+            <li><strong>Keeping passwords off the screen:</strong> the table and the previews show dots in place of passwords, recovery tokens and encoded user data until you tick "Show passwords on screen". Copy and Save always give the real text.</li>
+            <li><strong>Keeping passwords out of the sheet:</strong> tick "Store the passwords as hashes" and the deployment sheet carries only hashes. The passwords go on a separate credentials sheet to send by another route. A recovery token still travels in the deployment sheet, inside the user data.</li>
             <li><strong>Multi-factor sign-in:</strong> <code>admin_mfa</code> and <code>so_mfa</code> take yes or no for each appliance.</li>
             <li><strong>Adapters:</strong> <code>nic1_id</code> takes a MAC address or an interface name. Leave all the adapter columns empty for DHCP. Add <code>nic3_</code> columns and so on if you need more than two.</li>
             <li><strong>Lists:</strong> separate several DNS or NTP servers with a semicolon.</li>
@@ -792,7 +817,7 @@ footer p + p { margin-top: 6px; }
             <li><strong>MAC addresses:</strong> an adapter found by MAC gets that MAC as a static address on the VM, so the two always agree.</li>
             <li><strong>Interface names:</strong> every VM is built the same way, so one test VM tells you the name for all of them. It follows from the <code>guest_id</code> in the site file.</li>
             <li><strong>Sizes and port groups:</strong> the <code>cpus</code>, <code>memory_gb</code>, <code>disks_gb</code> and <code>nic1_network</code> columns set them per VM. Blank cells use the site file's defaults.</li>
-            <li><strong>Secrets:</strong> the appliances file and the Terraform state both contain the passwords.</li>
+            <li><strong>Secrets:</strong> the appliances file and the Terraform state both contain the passwords. With "Store the passwords as hashes" ticked they contain the hashes instead, plus any recovery token.</li>
           </ul>
           <p>The Terraform definition was validated against the vSphere provider's schema, but it has not been run against a real vCenter or ESXi host. Try it on one VM first. Do not run the clean-up step while any appliance is still installing.</p>
         </div>
@@ -862,7 +887,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
   </main>
 
   <footer>
-    <p>Version 1.9.1, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.10, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
   </footer>
 </div>
@@ -1291,6 +1316,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       adapters: [{ matchBy: 'mac', mac: '', name: '', cidr: '', gateway: '', dns: '' }],
       adminPassword: generateRandomPassword(16), // fresh on every load
       adminMfa: true,
+      hashPasswords: false, // store SHA-512 crypt hashes in the answer file instead of the passwords
       soEnabled: true,
       soPassword: generateRandomPassword(16), // fresh on every load
       soMfa: true,
@@ -1470,6 +1496,11 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       // 3. user-data (always required; YAML wrapper + indented JSON payload)
       const isVia = state.targetRole === 'via-iso';
       const isVbr = state.targetRole === 'vbr-iso' || state.targetRole === 'vbr-ova';
+      // With hashing on, the file carries a crypt(3) hash and says so. An empty password is
+      // left alone so the usual "password is missing" check still reports it.
+      const answerPassword = (plain) => (state.hashPasswords && plain
+        ? { password: cryptPassword(plain), isPasswordCrypted: true }
+        : { password: plain });
       let initObj = {};
       if (isVia) {
         // Infrastructure Appliance only: which role the appliance takes.
@@ -1482,13 +1513,13 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       initObj = {
         ...initObj,
         veeamadmin: {
-          password: state.adminPassword,
+          ...answerPassword(state.adminPassword),
           isMfaEnabled: Boolean(state.adminMfa)
         },
         veeamso: state.soEnabled
           ? {
               isEnabled: true,
-              password: state.soPassword,
+              ...answerPassword(state.soPassword),
               isMfaEnabled: Boolean(state.soMfa),
               ...(state.soRecoveryToken.trim() ? { recoveryToken: state.soRecoveryToken.trim() } : {})
             }
@@ -1693,6 +1724,141 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
         }
       }
     }
+    /**
+     * sha512-crypt ("$6$"), the password hash format Linux keeps in /etc/shadow and the
+     * answer file accepts with isPasswordCrypted. Written out in full, with its own SHA-512,
+     * so the page needs no library and works from a local file in any browser.
+     */
+    const SHA512_K = new Int32Array([
+      0x428a2f98, 0xd728ae22, 0x71374491, 0x23ef65cd, 0xb5c0fbcf, 0xec4d3b2f, 0xe9b5dba5, 0x8189dbbc, 0x3956c25b, 0xf348b538, 0x59f111f1, 0xb605d019,
+      0x923f82a4, 0xaf194f9b, 0xab1c5ed5, 0xda6d8118, 0xd807aa98, 0xa3030242, 0x12835b01, 0x45706fbe, 0x243185be, 0x4ee4b28c, 0x550c7dc3, 0xd5ffb4e2,
+      0x72be5d74, 0xf27b896f, 0x80deb1fe, 0x3b1696b1, 0x9bdc06a7, 0x25c71235, 0xc19bf174, 0xcf692694, 0xe49b69c1, 0x9ef14ad2, 0xefbe4786, 0x384f25e3,
+      0x0fc19dc6, 0x8b8cd5b5, 0x240ca1cc, 0x77ac9c65, 0x2de92c6f, 0x592b0275, 0x4a7484aa, 0x6ea6e483, 0x5cb0a9dc, 0xbd41fbd4, 0x76f988da, 0x831153b5,
+      0x983e5152, 0xee66dfab, 0xa831c66d, 0x2db43210, 0xb00327c8, 0x98fb213f, 0xbf597fc7, 0xbeef0ee4, 0xc6e00bf3, 0x3da88fc2, 0xd5a79147, 0x930aa725,
+      0x06ca6351, 0xe003826f, 0x14292967, 0x0a0e6e70, 0x27b70a85, 0x46d22ffc, 0x2e1b2138, 0x5c26c926, 0x4d2c6dfc, 0x5ac42aed, 0x53380d13, 0x9d95b3df,
+      0x650a7354, 0x8baf63de, 0x766a0abb, 0x3c77b2a8, 0x81c2c92e, 0x47edaee6, 0x92722c85, 0x1482353b, 0xa2bfe8a1, 0x4cf10364, 0xa81a664b, 0xbc423001,
+      0xc24b8b70, 0xd0f89791, 0xc76c51a3, 0x0654be30, 0xd192e819, 0xd6ef5218, 0xd6990624, 0x5565a910, 0xf40e3585, 0x5771202a, 0x106aa070, 0x32bbd1b8,
+      0x19a4c116, 0xb8d2d0c8, 0x1e376c08, 0x5141ab53, 0x2748774c, 0xdf8eeb99, 0x34b0bcb5, 0xe19b48a8, 0x391c0cb3, 0xc5c95a63, 0x4ed8aa4a, 0xe3418acb,
+      0x5b9cca4f, 0x7763e373, 0x682e6ff3, 0xd6b2b8a3, 0x748f82ee, 0x5defb2fc, 0x78a5636f, 0x43172f60, 0x84c87814, 0xa1f0ab72, 0x8cc70208, 0x1a6439ec,
+      0x90befffa, 0x23631e28, 0xa4506ceb, 0xde82bde9, 0xbef9a3f7, 0xb2c67915, 0xc67178f2, 0xe372532b, 0xca273ece, 0xea26619c, 0xd186b8c7, 0x21c0c207,
+      0xeada7dd6, 0xcde0eb1e, 0xf57d4f7f, 0xee6ed178, 0x06f067aa, 0x72176fba, 0x0a637dc5, 0xa2c898a6, 0x113f9804, 0xbef90dae, 0x1b710b35, 0x131c471b,
+      0x28db77f5, 0x23047d84, 0x32caab7b, 0x40c72493, 0x3c9ebe0a, 0x15c9bebc, 0x431d67c4, 0x9c100d4c, 0x4cc5d4be, 0xcb3e42b6, 0x597f299c, 0xfc657e2a,
+      0x5fcb6fab, 0x3ad6faec, 0x6c44198c, 0x4a475817
+    ]);
+    function sha512(bytes) {
+      const H = new Int32Array([0x6a09e667, 0xf3bcc908, 0xbb67ae85, 0x84caa73b, 0x3c6ef372, 0xfe94f82b, 0xa54ff53a, 0x5f1d36f1,
+                 0x510e527f, 0xade682d1, 0x9b05688c, 0x2b3e6c1f, 0x1f83d9ab, 0xfb41bd6b, 0x5be0cd19, 0x137e2179]);
+      const len = bytes.length;
+      const total = (len + 17 + 127) & ~127;
+      const msg = new Uint8Array(total);
+      msg.set(bytes);
+      msg[len] = 0x80;
+      const bits = len * 8;
+      msg[total - 4] = (bits >>> 24) & 255; msg[total - 3] = (bits >>> 16) & 255; msg[total - 2] = (bits >>> 8) & 255; msg[total - 1] = bits & 255;
+      msg[total - 5] = Math.floor(len / 0x20000000) & 255;
+      const W = new Int32Array(160);
+      for (let off = 0; off < total; off += 128) {
+        for (let i = 0; i < 32; i++) {
+          W[i] = (msg[off + i * 4] << 24) | (msg[off + i * 4 + 1] << 16) | (msg[off + i * 4 + 2] << 8) | msg[off + i * 4 + 3];
+        }
+        for (let i = 16; i < 80; i++) {
+          const h15 = W[(i - 15) * 2], l15 = W[(i - 15) * 2 + 1], h2 = W[(i - 2) * 2], l2 = W[(i - 2) * 2 + 1];
+          const s0h = ((h15 >>> 1) | (l15 << 31)) ^ ((h15 >>> 8) | (l15 << 24)) ^ (h15 >>> 7);
+          const s0l = ((l15 >>> 1) | (h15 << 31)) ^ ((l15 >>> 8) | (h15 << 24)) ^ ((l15 >>> 7) | (h15 << 25));
+          const s1h = ((h2 >>> 19) | (l2 << 13)) ^ ((l2 >>> 29) | (h2 << 3)) ^ (h2 >>> 6);
+          const s1l = ((l2 >>> 19) | (h2 << 13)) ^ ((h2 >>> 29) | (l2 << 3)) ^ ((l2 >>> 6) | (h2 << 26));
+          let lo = (W[(i - 16) * 2 + 1] >>> 0) + (s0l >>> 0) + (W[(i - 7) * 2 + 1] >>> 0) + (s1l >>> 0);
+          const hi = W[(i - 16) * 2] + s0h + W[(i - 7) * 2] + s1h + ((lo / 4294967296) | 0);
+          W[i * 2] = hi | 0; W[i * 2 + 1] = lo | 0;
+        }
+        let ah = H[0], al = H[1], bh = H[2], bl = H[3], ch = H[4], cl = H[5], dh = H[6], dl = H[7];
+        let eh = H[8], el = H[9], fh = H[10], fl = H[11], gh = H[12], gl = H[13], hh = H[14], hl = H[15];
+        for (let i = 0; i < 80; i++) {
+          const S1h = ((eh >>> 14) | (el << 18)) ^ ((eh >>> 18) | (el << 14)) ^ ((el >>> 9) | (eh << 23));
+          const S1l = ((el >>> 14) | (eh << 18)) ^ ((el >>> 18) | (eh << 14)) ^ ((eh >>> 9) | (el << 23));
+          const chh = (eh & fh) ^ (~eh & gh), chl = (el & fl) ^ (~el & gl);
+          let lo = (hl >>> 0) + (S1l >>> 0) + (chl >>> 0) + (SHA512_K[i * 2 + 1] >>> 0) + (W[i * 2 + 1] >>> 0);
+          const t1h = (hh + S1h + chh + SHA512_K[i * 2] + W[i * 2] + ((lo / 4294967296) | 0)) | 0;
+          const t1l = lo | 0;
+          const S0h = ((ah >>> 28) | (al << 4)) ^ ((al >>> 2) | (ah << 30)) ^ ((al >>> 7) | (ah << 25));
+          const S0l = ((al >>> 28) | (ah << 4)) ^ ((ah >>> 2) | (al << 30)) ^ ((ah >>> 7) | (al << 25));
+          const mjh = (ah & bh) ^ (ah & ch) ^ (bh & ch), mjl = (al & bl) ^ (al & cl) ^ (bl & cl);
+          lo = (S0l >>> 0) + (mjl >>> 0);
+          const t2h = (S0h + mjh + ((lo / 4294967296) | 0)) | 0;
+          const t2l = lo | 0;
+          hh = gh; hl = gl; gh = fh; gl = fl; fh = eh; fl = el;
+          lo = (dl >>> 0) + (t1l >>> 0);
+          eh = (dh + t1h + ((lo / 4294967296) | 0)) | 0; el = lo | 0;
+          dh = ch; dl = cl; ch = bh; cl = bl; bh = ah; bl = al;
+          lo = (t1l >>> 0) + (t2l >>> 0);
+          ah = (t1h + t2h + ((lo / 4294967296) | 0)) | 0; al = lo | 0;
+        }
+        let lo;
+        lo = (H[1] >>> 0) + (al >>> 0); H[0] = (H[0] + ah + ((lo / 4294967296) | 0)) | 0; H[1] = lo | 0;
+        lo = (H[3] >>> 0) + (bl >>> 0); H[2] = (H[2] + bh + ((lo / 4294967296) | 0)) | 0; H[3] = lo | 0;
+        lo = (H[5] >>> 0) + (cl >>> 0); H[4] = (H[4] + ch + ((lo / 4294967296) | 0)) | 0; H[5] = lo | 0;
+        lo = (H[7] >>> 0) + (dl >>> 0); H[6] = (H[6] + dh + ((lo / 4294967296) | 0)) | 0; H[7] = lo | 0;
+        lo = (H[9] >>> 0) + (el >>> 0); H[8] = (H[8] + eh + ((lo / 4294967296) | 0)) | 0; H[9] = lo | 0;
+        lo = (H[11] >>> 0) + (fl >>> 0); H[10] = (H[10] + fh + ((lo / 4294967296) | 0)) | 0; H[11] = lo | 0;
+        lo = (H[13] >>> 0) + (gl >>> 0); H[12] = (H[12] + gh + ((lo / 4294967296) | 0)) | 0; H[13] = lo | 0;
+        lo = (H[15] >>> 0) + (hl >>> 0); H[14] = (H[14] + hh + ((lo / 4294967296) | 0)) | 0; H[15] = lo | 0;
+      }
+      const out = new Uint8Array(64);
+      for (let i = 0; i < 16; i++) {
+        out[i * 4] = (H[i] >>> 24) & 255; out[i * 4 + 1] = (H[i] >>> 16) & 255; out[i * 4 + 2] = (H[i] >>> 8) & 255; out[i * 4 + 3] = H[i] & 255;
+      }
+      return out;
+    }
+    const CRYPT_CHARS = './0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+    function sha512Crypt(password, salt) {
+      const enc = new TextEncoder();
+      const pw = enc.encode(password);
+      const sl = enc.encode(salt);
+      const cat = (...parts) => {
+        const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+        let at = 0;
+        for (const p of parts) { out.set(p, at); at += p.length; }
+        return out;
+      };
+      const B = sha512(cat(pw, sl, pw));
+      const a = [pw, sl];
+      for (let n = pw.length; n > 0; n -= 64) a.push(n > 64 ? B : B.subarray(0, n));
+      for (let n = pw.length; n > 0; n >>= 1) a.push(n & 1 ? B : pw);
+      let C = sha512(cat(...a));
+      const DP = sha512(cat(...Array(pw.length).fill(pw)));
+      const P = new Uint8Array(pw.length);
+      for (let i = 0; i < pw.length; i++) P[i] = DP[i % 64];
+      const DS = sha512(cat(...Array(16 + C[0]).fill(sl)));
+      const S = DS.subarray(0, sl.length);
+      for (let i = 0; i < 5000; i++) {
+        const parts = [i & 1 ? P : C];
+        if (i % 3) parts.push(S);
+        if (i % 7) parts.push(P);
+        parts.push(i & 1 ? C : P);
+        C = sha512(cat(...parts));
+      }
+      let out = '';
+      const emit = (b2, b1, b0, n) => {
+        let w = (b2 << 16) | (b1 << 8) | b0;
+        while (n-- > 0) { out += CRYPT_CHARS[w & 63]; w >>>= 6; }
+      };
+      const order = [[0, 21, 42], [22, 43, 1], [44, 2, 23], [3, 24, 45], [25, 46, 4], [47, 5, 26], [6, 27, 48], [28, 49, 7], [50, 8, 29], [9, 30, 51], [31, 52, 10],
+        [53, 11, 32], [12, 33, 54], [34, 55, 13], [56, 14, 35], [15, 36, 57], [37, 58, 16], [59, 17, 38], [18, 39, 60], [40, 61, 19], [62, 20, 41]];
+      for (const [x, y, z] of order) emit(C[x], C[y], C[z], 4);
+      emit(0, 0, C[63], 2);
+      return `$6$${salt}$${out}`;
+    }
+    // One hash per password for the life of the page: the same password keeps its salt,
+    // so the generated files don't change between redraws.
+    const cryptCache = new Map();
+    function cryptPassword(password) {
+      if (!cryptCache.has(password)) {
+        const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => CRYPT_CHARS[b & 63]).join('');
+        cryptCache.set(password, sha512Crypt(password, salt));
+      }
+      return cryptCache.get(password);
+    }
+
 
     // File panes: one per generated file, sitting beside the inputs that write it.
     // The preview hides password values until asked. Copy and Save always use the real text.
@@ -1970,7 +2136,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
         `<li>${first}</li>` +
         '<li>Attach <code>cidata.iso</code> to a second CD/DVD drive on a SATA or IDE controller, with "Connected at power on" ticked.</li>' +
         `<li>${third}</li>` +
-        '<li class="last">When the sign-in screen appears, detach <code>cidata.iso</code> and delete your copy. It holds the passwords in plain text.</li>';
+        `<li class="last">When the sign-in screen appears, detach <code>cidata.iso</code> and delete your copy. ${state.hashPasswords ? 'It holds the password hashes' + (state.soEnabled && state.soRecoveryToken.trim() ? ' and the recovery token' : '') + '.' : 'It holds the passwords in plain text.'}</li>`;
     }
 
     function renderAll() {
@@ -2104,16 +2270,19 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
         $('downloadStage1Btn').disabled = !allValid;
         $('giCmdsBox').hidden = isOva;
         if (!isOva) $('giCmds').textContent = linuxDiscCommands([{ name: a.autoinstallFileName, content: a.autoinstallContent }], 'cidata.iso', 'cidata');
+        const giSecretNote = state.hashPasswords
+          ? 'The user data key holds the password hashes' + (state.soEnabled && state.soRecoveryToken.trim() ? ', and the recovery token in a form anyone can decode.' : '.')
+          : 'The user data key holds the passwords in a form anyone can decode.';
         const addKeys = 'Open Edit Settings, then Advanced Parameters, and add each key with its value. Or run the PowerCLI commands, after changing the VM name on the first line.';
         $('giSteps').innerHTML = isOva
           ? '<li>Import the OVA and keep it powered off. If an adapter is found by MAC, set a manual MAC on it and copy that into this page before you copy the keys.</li>' +
             `<li>${addKeys}</li>` +
             '<li>Power on. The first boot applies your settings.</li>' +
-            '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys and power it back on. The user data key holds the passwords in a form anyone can decode.</li>'
+            '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys and power it back on. ' + giSecretNote + '</li>'
           : '<li>Give the VM <strong>UEFI</strong> firmware. Attach the Veeam installer ISO to the first CD/DVD drive and the Stage 1 <code>cidata.iso</code> to a second one on a SATA or IDE controller. If an adapter is found by MAC, set a manual MAC on it and copy that into this page before you copy the keys.</li>' +
             `<li>${addKeys}</li>` +
             '<li>Power on. Stage 1 installs the operating system, the VM reboots, and Stage 2 applies your settings.</li>' +
-            '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys, detach <code>cidata.iso</code> and power it back on. The user data key holds the passwords in a form anyone can decode.</li>';
+            '<li class="last">When the sign-in screen appears, shut the VM down, remove all four <code>guestinfo</code> keys, detach <code>cidata.iso</code> and power it back on. ' + giSecretNote + '</li>';
         // Guestinfo keys
         const list = $('guestinfoKeys');
         list.innerHTML = '';
@@ -2291,6 +2460,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
     bindText('soRecoveryToken', 'soRecoveryToken');
     bindCheck('isSingleDisk', 'isSingleDisk');
     bindCheck('adminMfaToggle', 'adminMfa');
+    bindCheck('hashPwToggle', 'hashPasswords');
     bindCheck('soEnabledToggle', 'soEnabled');
     bindCheck('soMfaToggle', 'soMfa');
     bindCheck('ntpRunSync', 'ntpRunSync');
@@ -2412,6 +2582,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       hostname: 'string',
       netMode: ['dhcp', 'static'],
       adminMfa: 'boolean',
+      hashPasswords: 'boolean',
       soEnabled: 'boolean',
       soMfa: 'boolean',
       ntpServers: 'string',
@@ -2427,7 +2598,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       { key: 'install', label: 'Install mode', sel: 'input[name="installMode"], #isSingleDisk' },
       { key: 'hostname', label: 'Hostname', sel: '#hostnameInput' },
       { key: 'network', label: 'Network', sel: 'input[name="netMode"], #adapterList input, #adapterList select, #adapterList button, #addAdapterBtn' },
-      { key: 'accounts', label: 'Multi-factor and security officer', sel: '#adminMfaToggle, #soEnabledToggle, #soMfaToggle' },
+      { key: 'accounts', label: 'Multi-factor and security officer', sel: '#adminMfaToggle, #soEnabledToggle, #soMfaToggle, #hashPwToggle, #bulkHash' },
       { key: 'ntp', label: 'Time zone and time sync', sel: '#timezone, #ntpServers, #ntpRunSync, #ntpStrict' },
       { key: 'override', label: 'JSON override', sel: '#advancedJsonOverride' }
     ];
@@ -2866,7 +3037,7 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       }
     }
 
-    const MAIN_TF = "# Veeam appliances on vSphere, one VM per entry in var.appliances.\n# Generated by the unofficial Veeam v13.2 seed builder. Not a Veeam product.\n#\n# Files:\n#   main.tf                        this file, the same for every run\n#   site.auto.tfvars               your vCenter or ESXi host, datastore and ISO details (edit this)\n#   appliances.auto.tfvars.json    one entry per VM, generated from your CSV\n#\n# Use:\n#   terraform init\n#   terraform apply                          creates the VMs and starts the installs\n#   terraform apply -var finished=true       after every appliance shows its sign-in\n#                                            screen: clears the guestinfo values and\n#                                            removes the CD drives (the VMs restart)\n#\n# The guestinfo values contain the passwords and are stored in the Terraform state.\n# Protect terraform.tfstate and appliances.auto.tfvars.json like the passwords.\n\nterraform {\n  required_version = \">= 1.3\"\n  required_providers {\n    vsphere = {\n      source  = \"vmware/vsphere\"\n      version = \">= 2.3.0\" # two CD drives need 2.3.0 or later\n    }\n  }\n}\n\nvariable \"vcenter\" {\n  type        = string\n  description = \"vCenter Server, or a standalone ESXi host, name or address\"\n}\nvariable \"vsphere_user\" {\n  type = string\n}\nvariable \"vsphere_password\" {\n  type      = string\n  sensitive = true\n}\nvariable \"allow_unverified_ssl\" {\n  type    = bool\n  default = false\n}\nvariable \"datacenter\" {\n  type        = string\n  description = \"Datacenter name. A standalone ESXi host always calls it ha-datacenter.\"\n}\nvariable \"cluster\" {\n  type        = string\n  default     = null\n  description = \"Cluster name on vCenter. Leave unset for a standalone ESXi host.\"\n}\nvariable \"datastore\" {\n  type        = string\n  description = \"Datastore for the VMs\"\n}\nvariable \"vm_folder\" {\n  type        = string\n  default     = null\n  description = \"VM folder path, or null for the datacenter root\"\n}\nvariable \"iso_datastore\" {\n  type        = string\n  description = \"Datastore that holds the ISOs\"\n}\nvariable \"iso_folder\" {\n  type        = string\n  default     = \"iso\"\n  description = \"Folder on the ISO datastore, with no leading or trailing slash\"\n}\nvariable \"installer_iso\" {\n  type        = map(string)\n  description = \"Installer ISO file name for each appliance type used: via-iso, vbr-iso, em-iso\"\n}\nvariable \"default_network\" {\n  type        = string\n  description = \"Port group for any adapter that does not name one\"\n}\nvariable \"guest_id\" {\n  type        = string\n  default     = \"rhel9_64Guest\"\n  description = \"Guest OS type. It decides the virtual hardware layout, and with it the interface name the appliance sees.\"\n}\nvariable \"default_cpus\" {\n  type = number\n}\nvariable \"default_memory_gb\" {\n  type = number\n}\nvariable \"default_disks_gb\" {\n  type        = list(number)\n  description = \"Disk sizes in GB, first disk first. Use Veeam's system requirements.\"\n}\nvariable \"finished\" {\n  type        = bool\n  default     = false\n  description = \"Set true once every appliance shows its sign-in screen, then apply again to clean up.\"\n}\n\nvariable \"appliances\" {\n  description = \"One entry per VM, keyed by VM name\"\n  type = map(object({\n    appliance = string # via-iso, vbr-iso or em-iso\n    seed_iso  = string # second CD: the Stage 1 disc, or this VM's full seed disc\n    guestinfo = bool   # true when Stage 2 comes from guestinfo\n    cpus      = optional(number)\n    memory_gb = optional(number)\n    disks_gb  = optional(list(number))\n    nics = list(object({\n      network = optional(string) # port group; null uses default_network\n      mac     = optional(string) # static MAC; null lets vSphere assign one\n    }))\n  }))\n}\n\nvariable \"guestinfo\" {\n  description = \"Base64 user data and metadata per VM. Contains the passwords.\"\n  sensitive   = true\n  type = map(object({\n    userdata = string\n    metadata = string\n  }))\n  default = {}\n}\n\nprovider \"vsphere\" {\n  vsphere_server       = var.vcenter\n  user                 = var.vsphere_user\n  password             = var.vsphere_password\n  allow_unverified_ssl = var.allow_unverified_ssl\n}\n\nlocals {\n  resource_pool_id = (var.cluster == null\n    ? data.vsphere_host.esxi[0].resource_pool_id\n    : data.vsphere_compute_cluster.cluster[0].resource_pool_id\n  )\n  networks = toset(flatten([\n    for vm in var.appliances : [for nic in vm.nics : coalesce(nic.network, var.default_network)]\n  ]))\n}\n\ndata \"vsphere_datacenter\" \"dc\" {\n  name = var.datacenter\n}\n# With a cluster name the VMs go to that cluster on vCenter. Without one, the\n# provider is talking to a single ESXi host and the VMs go straight onto it.\ndata \"vsphere_compute_cluster\" \"cluster\" {\n  count         = var.cluster == null ? 0 : 1\n  name          = var.cluster\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_host\" \"esxi\" {\n  count         = var.cluster == null ? 1 : 0\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_datastore\" \"vm\" {\n  name          = var.datastore\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_datastore\" \"iso\" {\n  name          = var.iso_datastore\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_network\" \"net\" {\n  for_each      = local.networks\n  name          = each.key\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\n\nresource \"vsphere_virtual_machine\" \"appliance\" {\n  for_each = var.appliances\n\n  name             = each.key\n  folder           = var.vm_folder\n  resource_pool_id = local.resource_pool_id\n  datastore_id     = data.vsphere_datastore.vm.id\n\n  num_cpus = coalesce(each.value.cpus, var.default_cpus)\n  memory   = coalesce(each.value.memory_gb, var.default_memory_gb) * 1024\n  guest_id = var.guest_id\n  firmware = \"efi\" # the appliance installer needs UEFI\n\n  dynamic \"network_interface\" {\n    for_each = each.value.nics\n    content {\n      network_id     = data.vsphere_network.net[coalesce(network_interface.value.network, var.default_network)].id\n      adapter_type   = \"vmxnet3\"\n      use_static_mac = network_interface.value.mac != null\n      mac_address    = network_interface.value.mac\n    }\n  }\n\n  dynamic \"disk\" {\n    for_each = coalesce(each.value.disks_gb, var.default_disks_gb)\n    content {\n      label            = \"disk${disk.key}\"\n      unit_number      = disk.key\n      size             = disk.value\n      thin_provisioned = true\n    }\n  }\n\n  # First CD: the Veeam installer. Second CD: the seed disc. Both go once finished.\n  dynamic \"cdrom\" {\n    for_each = var.finished ? [] : [var.installer_iso[each.value.appliance], each.value.seed_iso]\n    content {\n      datastore_id = data.vsphere_datastore.iso.id\n      path         = \"${var.iso_folder}/${cdrom.value}\"\n    }\n  }\n\n  # Stage 2 settings. An empty value removes the key from the VM.\n  extra_config = each.value.guestinfo ? {\n    \"guestinfo.userdata\"          = var.finished ? \"\" : var.guestinfo[each.key].userdata\n    \"guestinfo.userdata.encoding\" = var.finished ? \"\" : \"base64\"\n    \"guestinfo.metadata\"          = var.finished ? \"\" : var.guestinfo[each.key].metadata\n    \"guestinfo.metadata.encoding\" = var.finished ? \"\" : \"base64\"\n  } : {}\n\n  # Do not wait for the guest: the first boot is a long unattended install.\n  wait_for_guest_net_timeout = 0\n  wait_for_guest_ip_timeout  = 0\n}\n\noutput \"appliances\" {\n  value = { for name, vm in vsphere_virtual_machine.appliance : name => vm.moid }\n}\n";
+    const MAIN_TF = "# Veeam appliances on vSphere, one VM per entry in var.appliances.\n# Generated by the unofficial Veeam v13.2 seed builder. Not a Veeam product.\n#\n# Files:\n#   main.tf                        this file, the same for every run\n#   site.auto.tfvars               your vCenter or ESXi host, datastore and ISO details (edit this)\n#   appliances.auto.tfvars.json    one entry per VM, generated from your CSV\n#\n# Use:\n#   terraform init\n#   terraform apply                          creates the VMs and starts the installs\n#   terraform apply -var finished=true       after every appliance shows its sign-in\n#                                            screen: clears the guestinfo values and\n#                                            removes the CD drives (the VMs restart)\n#\n# The guestinfo values contain the passwords, or only their hashes if you chose to\n# hash them, and are stored in the Terraform state. Protect terraform.tfstate and\n# appliances.auto.tfvars.json either way.\n\nterraform {\n  required_version = \">= 1.3\"\n  required_providers {\n    vsphere = {\n      source  = \"vmware/vsphere\"\n      version = \">= 2.3.0\" # two CD drives need 2.3.0 or later\n    }\n  }\n}\n\nvariable \"vcenter\" {\n  type        = string\n  description = \"vCenter Server, or a standalone ESXi host, name or address\"\n}\nvariable \"vsphere_user\" {\n  type = string\n}\nvariable \"vsphere_password\" {\n  type      = string\n  sensitive = true\n}\nvariable \"allow_unverified_ssl\" {\n  type    = bool\n  default = false\n}\nvariable \"datacenter\" {\n  type        = string\n  description = \"Datacenter name. A standalone ESXi host always calls it ha-datacenter.\"\n}\nvariable \"cluster\" {\n  type        = string\n  default     = null\n  description = \"Cluster name on vCenter. Leave unset for a standalone ESXi host.\"\n}\nvariable \"datastore\" {\n  type        = string\n  description = \"Datastore for the VMs\"\n}\nvariable \"vm_folder\" {\n  type        = string\n  default     = null\n  description = \"VM folder path, or null for the datacenter root\"\n}\nvariable \"iso_datastore\" {\n  type        = string\n  description = \"Datastore that holds the ISOs\"\n}\nvariable \"iso_folder\" {\n  type        = string\n  default     = \"iso\"\n  description = \"Folder on the ISO datastore, with no leading or trailing slash\"\n}\nvariable \"installer_iso\" {\n  type        = map(string)\n  description = \"Installer ISO file name for each appliance type used: via-iso, vbr-iso, em-iso\"\n}\nvariable \"default_network\" {\n  type        = string\n  description = \"Port group for any adapter that does not name one\"\n}\nvariable \"guest_id\" {\n  type        = string\n  default     = \"rhel9_64Guest\"\n  description = \"Guest OS type. It decides the virtual hardware layout, and with it the interface name the appliance sees.\"\n}\nvariable \"default_cpus\" {\n  type = number\n}\nvariable \"default_memory_gb\" {\n  type = number\n}\nvariable \"default_disks_gb\" {\n  type        = list(number)\n  description = \"Disk sizes in GB, first disk first. Use Veeam's system requirements.\"\n}\nvariable \"finished\" {\n  type        = bool\n  default     = false\n  description = \"Set true once every appliance shows its sign-in screen, then apply again to clean up.\"\n}\n\nvariable \"appliances\" {\n  description = \"One entry per VM, keyed by VM name\"\n  type = map(object({\n    appliance = string # via-iso, vbr-iso or em-iso\n    seed_iso  = string # second CD: the Stage 1 disc, or this VM's full seed disc\n    guestinfo = bool   # true when Stage 2 comes from guestinfo\n    cpus      = optional(number)\n    memory_gb = optional(number)\n    disks_gb  = optional(list(number))\n    nics = list(object({\n      network = optional(string) # port group; null uses default_network\n      mac     = optional(string) # static MAC; null lets vSphere assign one\n    }))\n  }))\n}\n\nvariable \"guestinfo\" {\n  description = \"Base64 user data and metadata per VM. Contains the passwords or their hashes.\"\n  sensitive   = true\n  type = map(object({\n    userdata = string\n    metadata = string\n  }))\n  default = {}\n}\n\nprovider \"vsphere\" {\n  vsphere_server       = var.vcenter\n  user                 = var.vsphere_user\n  password             = var.vsphere_password\n  allow_unverified_ssl = var.allow_unverified_ssl\n}\n\nlocals {\n  resource_pool_id = (var.cluster == null\n    ? data.vsphere_host.esxi[0].resource_pool_id\n    : data.vsphere_compute_cluster.cluster[0].resource_pool_id\n  )\n  networks = toset(flatten([\n    for vm in var.appliances : [for nic in vm.nics : coalesce(nic.network, var.default_network)]\n  ]))\n}\n\ndata \"vsphere_datacenter\" \"dc\" {\n  name = var.datacenter\n}\n# With a cluster name the VMs go to that cluster on vCenter. Without one, the\n# provider is talking to a single ESXi host and the VMs go straight onto it.\ndata \"vsphere_compute_cluster\" \"cluster\" {\n  count         = var.cluster == null ? 0 : 1\n  name          = var.cluster\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_host\" \"esxi\" {\n  count         = var.cluster == null ? 1 : 0\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_datastore\" \"vm\" {\n  name          = var.datastore\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_datastore\" \"iso\" {\n  name          = var.iso_datastore\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\ndata \"vsphere_network\" \"net\" {\n  for_each      = local.networks\n  name          = each.key\n  datacenter_id = data.vsphere_datacenter.dc.id\n}\n\nresource \"vsphere_virtual_machine\" \"appliance\" {\n  for_each = var.appliances\n\n  name             = each.key\n  folder           = var.vm_folder\n  resource_pool_id = local.resource_pool_id\n  datastore_id     = data.vsphere_datastore.vm.id\n\n  num_cpus = coalesce(each.value.cpus, var.default_cpus)\n  memory   = coalesce(each.value.memory_gb, var.default_memory_gb) * 1024\n  guest_id = var.guest_id\n  firmware = \"efi\" # the appliance installer needs UEFI\n\n  dynamic \"network_interface\" {\n    for_each = each.value.nics\n    content {\n      network_id     = data.vsphere_network.net[coalesce(network_interface.value.network, var.default_network)].id\n      adapter_type   = \"vmxnet3\"\n      use_static_mac = network_interface.value.mac != null\n      mac_address    = network_interface.value.mac\n    }\n  }\n\n  dynamic \"disk\" {\n    for_each = coalesce(each.value.disks_gb, var.default_disks_gb)\n    content {\n      label            = \"disk${disk.key}\"\n      unit_number      = disk.key\n      size             = disk.value\n      thin_provisioned = true\n    }\n  }\n\n  # First CD: the Veeam installer. Second CD: the seed disc. Both go once finished.\n  dynamic \"cdrom\" {\n    for_each = var.finished ? [] : [var.installer_iso[each.value.appliance], each.value.seed_iso]\n    content {\n      datastore_id = data.vsphere_datastore.iso.id\n      path         = \"${var.iso_folder}/${cdrom.value}\"\n    }\n  }\n\n  # Stage 2 settings. An empty value removes the key from the VM.\n  extra_config = each.value.guestinfo ? {\n    \"guestinfo.userdata\"          = var.finished ? \"\" : var.guestinfo[each.key].userdata\n    \"guestinfo.userdata.encoding\" = var.finished ? \"\" : \"base64\"\n    \"guestinfo.metadata\"          = var.finished ? \"\" : var.guestinfo[each.key].metadata\n    \"guestinfo.metadata.encoding\" = var.finished ? \"\" : \"base64\"\n  } : {}\n\n  # Do not wait for the guest: the first boot is a long unattended install.\n  wait_for_guest_net_timeout = 0\n  wait_for_guest_ip_timeout  = 0\n}\n\noutput \"appliances\" {\n  value = { for name, vm in vsphere_virtual_machine.appliance : name => vm.moid }\n}\n";
     const INSTALLER_HINTS = { 'via-iso': 'VeeamInfrastructureAppliance_13.2.x.iso', 'vbr-iso': 'VeeamSoftwareAppliance_13.2.x.iso', 'em-iso': 'VeeamSoftwareAppliance_13.2.x.iso' };
     // A site file for the person running Terraform to fill in. REPLACE_ME is not valid
     // Terraform, so a value left unset stops the plan with a clear message.
@@ -2911,6 +3082,10 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
     }
     let bulkTf = null;
     let bulkSheet = '';
+    let bulkCreds = '';
+    let bulkViews = { sheet: '', creds: '' }; // the same text with secrets replaced by dots
+    const SECRET_COLS = new Set(['admin_password', 'so_password', 'recovery_token']);
+    const DOTS = '\u2022'.repeat(12);
     // The table being edited: column names, and one object per row with its cells and the
     // secrets generated for it. Loading a CSV fills it; every edit rebuilds the outputs.
     let bulkCols = [...BULK_COLUMNS];
@@ -2967,14 +3142,23 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
         }
         mine.forEach((p) => errors.push(`Row ${idx + 1}${name ? ` (${name})` : ''}: ${p}`));
       });
-      if (!machines.length) return { errors, rowErrors, sheet: '', count: 0, tf: null };
+      if (!machines.length) return { errors, rowErrors, sheet: '', sheetMasked: '', creds: '', credsMasked: '', count: 0, tf: null };
+      const hashed = Boolean(base.hashPasswords);
+      // Everything that must not be readable on screen: [real text, what the preview shows].
+      const hide = [];
+      const tokenRows = machines.filter((m) => m.settings.soEnabled && m.settings.soRecoveryToken.trim()).length;
 
       const withPowerCli = $('bulkPowerCli').checked;
       const out = [];
       const rule = (title) => out.push('', '='.repeat(72), title, '='.repeat(72));
       out.push('VEEAM APPLIANCE DEPLOYMENT SHEET');
       out.push(`${machines.length} ${machines.length === 1 ? 'appliance' : 'appliances'}. Made with the unofficial Veeam v13.2 seed builder, ${new Date().toISOString().slice(0, 10)}.`);
-      out.push('', 'THIS SHEET CONTAINS PASSWORDS. The guestinfo values and seed disc files hold them', 'in readable or easily decoded form. Delete the sheet and the discs after deployment.');
+      if (hashed) {
+        out.push('', 'THIS SHEET HOLDS NO PASSWORDS, only their salted SHA-512 hashes. The passwords are', 'in the separate credentials sheet.');
+        if (tokenRows) out.push(`It does hold the veeamso recovery token for ${tokenRows === 1 ? '1 appliance' : `${tokenRows} appliances`}, readable or easily decoded,`, 'because a recovery token cannot be hashed. Delete the sheet and the discs after deployment.');
+      } else {
+        out.push('', 'THIS SHEET CONTAINS PASSWORDS. The guestinfo values and seed disc files hold them', 'in readable or easily decoded form. Delete the sheet and the discs after deployment.');
+      }
       out.push('', 'Every long value is a single line. If your mail program has wrapped one,', 'join it back into one line with no spaces before you paste it.');
 
       // Stage 1 discs shared by guestinfo machines on an installer ISO
@@ -3013,12 +3197,28 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
           });
         } else out.push('Network:    DHCP on every adapter');
         if (s.timezone.trim()) out.push(`Time zone:  ${s.timezone.trim()}`);
-        out.push('', 'Accounts (store these in a password manager):');
-        out.push(`  veeamadmin password:  ${s.adminPassword}`);
+        hide.push([s.adminPassword, DOTS]);
         if (s.soEnabled) {
-          out.push(`  veeamso password:     ${s.soPassword}`);
-          if (s.soRecoveryToken.trim()) out.push(`  veeamso recovery token: ${s.soRecoveryToken.trim()}`);
-        } else out.push('  veeamso:              disabled');
+          hide.push([s.soPassword, DOTS]);
+          if (s.soRecoveryToken.trim()) hide.push([s.soRecoveryToken.trim(), DOTS]);
+        }
+        if (hashed) {
+          hide.push([cryptPassword(s.adminPassword), DOTS]);
+          if (s.soEnabled) hide.push([cryptPassword(s.soPassword), DOTS]);
+          out.push('', 'Accounts:');
+          out.push('  veeamadmin password:  in the credentials sheet');
+          if (s.soEnabled) {
+            out.push('  veeamso password:     in the credentials sheet');
+            if (s.soRecoveryToken.trim()) out.push('  veeamso recovery token: in the credentials sheet, and in this appliance\'s user data');
+          } else out.push('  veeamso:              disabled');
+        } else {
+          out.push('', 'Accounts (store these in a password manager):');
+          out.push(`  veeamadmin password:  ${s.adminPassword}`);
+          if (s.soEnabled) {
+            out.push(`  veeamso password:     ${s.soPassword}`);
+            if (s.soRecoveryToken.trim()) out.push(`  veeamso recovery token: ${s.soRecoveryToken.trim()}`);
+          } else out.push('  veeamso:              disabled');
+        }
 
         const macs = s.netMode === 'static' ? s.adapters.filter((ad) => ad.matchBy !== 'name').map((ad) => ad.mac.trim().toLowerCase().replace(/-/g, ':')) : [];
         const steps = [];
@@ -3035,12 +3235,14 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
           steps.push(`Build ${iso} with the commands below and upload it to a datastore.`);
           steps.push(isOva ? `Attach ${iso} to the CD/DVD drive, connected at power on.` : `Attach the Veeam installer ISO to the first CD/DVD drive and ${iso} to the second (SATA or IDE, connected at power on).`);
           steps.push('Power on once and wait for the sign-in screen.');
-          steps.push(`Detach ${iso} and delete it. It holds the passwords in plain text.`);
+          steps.push(`Detach ${iso} and delete it. ${hashed ? `It holds the password hashes${s.soEnabled && s.soRecoveryToken.trim() ? ' and the recovery token' : ''}.` : 'It holds the passwords in plain text.'}`);
         }
         out.push('', 'Steps:');
         steps.forEach((step, i) => out.push(`  ${i + 1}. ${step}`));
 
         if (gi) {
+          const encoded = utf8ToBase64(m.files['user-data'].content);
+          hide.push([encoded, `${DOTS} user data hidden on screen, ${encoded.length} characters ${DOTS}`]);
           out.push('', 'Advanced parameters (name, then value):', '');
           for (const key of ['user-data', 'meta-data']) {
             out.push(`${GUESTINFO_KEYS[key]}.encoding`, 'base64', '', GUESTINFO_KEYS[key], utf8ToBase64(m.files[key].content), '');
@@ -3074,8 +3276,30 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
         if (gi) tfVars.guestinfo[m.name] = { userdata: utf8ToBase64(m.files['user-data'].content), metadata: utf8ToBase64(m.files['meta-data'].content) };
       }
       const tfCount = Object.keys(tfVars.appliances).length;
-      const tf = tfCount ? { count: tfCount, ovaRows, vars: JSON.stringify(tfVars, null, 2) + '\n', types: [...types] } : null;
-      return { errors, rowErrors, sheet: out.join('\n'), count: machines.length, tf };
+      const tf = tfCount ? { count: tfCount, ovaRows, hashed, tokenRows, vars: JSON.stringify(tfVars, null, 2) + '\n', types: [...types] } : null;
+
+      // With hashing on, the passwords travel on their own sheet.
+      let creds = '';
+      if (hashed) {
+        const c = ['VEEAM APPLIANCE CREDENTIALS'];
+        c.push(`${machines.length} ${machines.length === 1 ? 'appliance' : 'appliances'}. Made with the unofficial Veeam v13.2 seed builder, ${new Date().toISOString().slice(0, 10)}.`);
+        c.push('', 'Keep this apart from the deployment sheet and send it by a different route.', 'Store the values in a password manager, then delete this sheet.');
+        for (const m of machines) {
+          const s = m.settings;
+          c.push('', `${m.name}${s.hostname.trim() ? ` (${s.hostname.trim()})` : ''}`);
+          c.push(`  veeamadmin password:  ${s.adminPassword}`);
+          if (s.soEnabled) {
+            c.push(`  veeamso password:     ${s.soPassword}`);
+            if (s.soRecoveryToken.trim()) c.push(`  veeamso recovery token: ${s.soRecoveryToken.trim()}`);
+          } else c.push('  veeamso:              disabled');
+        }
+        creds = c.join('\n') + '\n';
+      }
+      // Longest first, so a value that contains another is replaced whole.
+      hide.sort((x, y) => y[0].length - x[0].length);
+      const mask = (text) => hide.reduce((acc, [real, shown]) => (real ? acc.split(real).join(shown) : acc), text);
+      const sheet = out.join('\n');
+      return { errors, rowErrors, sheet, sheetMasked: mask(sheet), creds, credsMasked: mask(creds), hashed, tokenRows, count: machines.length, tf };
     }
 
     $('bulkBtn').addEventListener('click', () => { $('bulkPanel').hidden = !$('bulkPanel').hidden; });
@@ -3090,17 +3314,19 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       $('bulkGridHead').innerHTML = `<tr><th>Row</th><th>Check</th>${bulkCols.map((c) => `<th>${c}</th>`).join('')}<th></th></tr>`;
       $('bulkGridBody').innerHTML = bulkRows.map((entry, i) => `<tr data-row="${i}">
         <td class="num">${i + 1}</td><td class="st" id="bulkSt-${i}"></td>
-        ${bulkCols.map((c) => `<td><input type="text" data-col="${c}" aria-label="${c}, row ${i + 1}" value="${escapeHtml(entry.cells[c] || '')}" autocomplete="off" spellcheck="false" /></td>`).join('')}
+        ${bulkCols.map((c) => `<td><input type="${SECRET_COLS.has(c) && !$('bulkShow').checked ? 'password' : 'text'}" data-col="${c}" aria-label="${c}, row ${i + 1}" value="${escapeHtml(entry.cells[c] || '')}" autocomplete="${SECRET_COLS.has(c) ? 'new-password' : 'off'}" spellcheck="false" /></td>`).join('')}
         <td><button type="button" class="btn small" data-remove-row="${i}">Remove</button></td></tr>`).join('');
     }
 
     function rebuildBulk() {
       const result = buildBulk();
       bulkSheet = result.sheet;
+      bulkCreds = result.creds;
+      bulkViews = { sheet: result.sheetMasked, creds: result.credsMasked };
       bulkTf = result.tf;
       $('bulkTfWrap').hidden = !bulkTf;
       if (bulkTf) {
-        $('bulkTfNote').textContent = `Creates ${bulkTf.count === 1 ? 'the 1 installer ISO appliance' : `the ${bulkTf.count} installer ISO appliances`} in this table as VMs, attaches the ISOs and sets the guestinfo values.${bulkTf.ovaRows ? ` The ${bulkTf.ovaRows === 1 ? '1 OVA row is' : `${bulkTf.ovaRows} OVA rows are`} left out.` : ''} Put the three files in one empty folder and fill in site.auto.tfvars. The appliances file holds the passwords, and so will the Terraform state.`;
+        $('bulkTfNote').textContent = `Creates ${bulkTf.count === 1 ? 'the 1 installer ISO appliance' : `the ${bulkTf.count} installer ISO appliances`} in this table as VMs, attaches the ISOs and sets the guestinfo values.${bulkTf.ovaRows ? ` The ${bulkTf.ovaRows === 1 ? '1 OVA row is' : `${bulkTf.ovaRows} OVA rows are`} left out.` : ''} Put the three files in one empty folder and fill in site.auto.tfvars. ${bulkTf.hashed ? `The appliances file holds the password hashes${bulkTf.tokenRows ? ' and the recovery tokens' : ''}, not the passwords, and so will the Terraform state.` : 'The appliances file holds the passwords, and so will the Terraform state.'}`;
       }
       result.rowErrors.forEach((list, i) => {
         const cell = $(`bulkSt-${i}`);
@@ -3117,7 +3343,18 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       $('bulkErrors').hidden = !result.errors.length;
       $('bulkErrors').innerHTML = result.errors.map((x) => `<li>${escapeHtml(x)}</li>`).join('');
       $('bulkOutputWrap').hidden = !result.sheet;
-      $('bulkOutput').value = result.sheet;
+      $('bulkCredsWrap').hidden = !result.creds;
+      $('bulkSheetHint').textContent = !result.hashed
+        ? 'The sheet contains every password. Treat it like the passwords themselves.'
+        : result.tokenRows
+        ? 'The sheet holds password hashes, and the recovery tokens inside the user data. Still handle it with care.'
+        : 'The sheet holds password hashes, not passwords.';
+      showBulkText();
+    }
+    function showBulkText() {
+      const real = $('bulkShow').checked;
+      $('bulkOutput').value = real ? bulkSheet : bulkViews.sheet;
+      $('bulkCreds').value = real ? bulkCreds : bulkViews.creds;
     }
     let bulkTimer = null;
     const scheduleBulk = () => { clearTimeout(bulkTimer); bulkTimer = setTimeout(rebuildBulk, 250); };
@@ -3178,6 +3415,28 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
       showToast(withSecrets ? `Saved ${name}, with the passwords in it.` : `Saved ${name}.`);
     });
     $('bulkPowerCli').addEventListener('change', () => { if (bulkRows.length) rebuildBulk(); });
+    $('bulkShow').addEventListener('change', () => {
+      const type = $('bulkShow').checked ? 'text' : 'password';
+      $('bulkGridBody').querySelectorAll('input[data-col]').forEach((el) => { if (SECRET_COLS.has(el.getAttribute('data-col'))) el.type = type; });
+      showBulkText();
+    });
+    // One setting, two switches: this one and "Store the passwords as hashes" under the accounts.
+    syncers.push(() => { $('bulkHash').checked = Boolean(state.hashPasswords); });
+    $('bulkHash').addEventListener('change', (e) => {
+      state.hashPasswords = e.target.checked;
+      $('hashPwToggle').checked = e.target.checked;
+      renderAll();
+      if (bulkRows.length) rebuildBulk();
+    });
+    $('hashPwToggle').addEventListener('change', (e) => {
+      $('bulkHash').checked = e.target.checked;
+      if (bulkRows.length) rebuildBulk();
+    });
+    $('bulkCredsCopyBtn').addEventListener('click', () => copyTextToClipboard(bulkCreds, 'Copied the credentials sheet.'));
+    $('bulkCredsSaveBtn').addEventListener('click', () => {
+      triggerFileDownload(new Blob([bulkCreds], { type: 'text/plain;charset=utf-8' }), 'veeam-credentials-sheet.txt');
+      showToast('Saved veeam-credentials-sheet.txt. Keep it apart from the deployment sheet.');
+    });
 
     document.addEventListener('click', (e) => {
       const btn = e.target.closest && e.target.closest('[data-tf]');

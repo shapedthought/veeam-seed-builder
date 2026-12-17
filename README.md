@@ -96,6 +96,14 @@ it is not a security control.
 - The seed disc and the `guestinfo.userdata` key hold the passwords in readable
   form. Detach and delete the disc, or shut the VM down and remove the four
   `guestinfo` keys, once the appliance is up.
+- **Store the passwords as hashes** writes a salted SHA-512 crypt hash with
+  `isPasswordCrypted` in place of each password, so the disc, the guestinfo
+  value and the Terraform files hold nothing a reader can sign in with. The
+  hash is worked out in the page and was checked against OpenSSL. The recovery
+  token and the license cannot be hashed. Try it on one appliance first.
+- Bulk build shows dots in place of passwords, tokens and encoded user data
+  until you choose to show them. Copy and Save always give the real text. With
+  hashing on, the passwords go on a separate credentials sheet.
 
 ## Deploying your own copy
 
@@ -116,7 +124,7 @@ Related community tools:
 - [Veeam Appliance Answer File Generator](https://github.com/tinto1970/VEEAM-pscripts/tree/main/VeeamApplianceAnswerFileGenerator)
   by Alessandro Tinivelli ([write-up](https://blog.tinivelli.com/veeam-appliance-answer-file-generator/)).
   Another offline, single-page generator. It goes further on accounts: MFA
-  secrets with QR codes, additional users, API keys and password hashing.
+  secrets with QR codes, additional users and API keys.
 - [BaptisteTellier/autodeploy](https://github.com/BaptisteTellier/autodeploy)
   customizes the appliance ISO itself with kickstart, which suits builds before
   13.2 and settings the answer file cannot reach.
