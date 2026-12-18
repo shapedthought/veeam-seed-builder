@@ -119,15 +119,22 @@ security headers.
 - [Veeam Software Appliance v13.2: unattended deployment](https://community.veeam.com/blogs-and-podcasts-57/veeam-software-appliance-v13-2-unattended-deployment-14427), community post
 - [cloud-init VMware datasource](https://docs.cloud-init.io/en/latest/reference/datasources/vmware.html)
 
-Related community tools:
+## Credits
+
+This tool draws on Veeam's documentation and the community post listed above,
+and on these projects. None of their authors made, reviewed or endorse it.
 
 - [Veeam Appliance Answer File Generator](https://github.com/tinto1970/VEEAM-pscripts/tree/main/VeeamApplianceAnswerFileGenerator)
   by Alessandro Tinivelli ([write-up](https://blog.tinivelli.com/veeam-appliance-answer-file-generator/)).
   Another offline, single-page generator. It goes further on accounts: MFA
   secrets with QR codes, additional users and API keys.
 - [BaptisteTellier/autodeploy](https://github.com/BaptisteTellier/autodeploy)
-  customizes the appliance ISO itself with kickstart, which suits builds before
-  13.2 and settings the answer file cannot reach.
+  by Baptiste Tellier customizes the appliance ISO itself with kickstart. It was
+  the reference for which settings an unattended install needs, and suits
+  builds before 13.2 and settings the answer file cannot reach.
+- [cloud-init](https://docs.cloud-init.io/en/latest/reference/datasources/vmware.html),
+  whose VMware datasource documents the guestinfo keys.
+- [IBM Plex](https://github.com/IBM/plex) Sans and Mono, the embedded typefaces.
 
 ## License
 

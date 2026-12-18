@@ -886,12 +886,28 @@ Get-FileHash veeam-stage1-via-install.iso -Algorithm SHA256</pre>
           <p>This page has been checked against Veeam's documentation, but it is an unofficial tool. Try a new combination on a test VM before you rely on it.</p>
         </div>
       </details>
+      <details id="guide-credits">
+        <summary>Credits and sources</summary>
+        <div>
+          <p>This tool stands on other people's work. These links open on the web; nothing else on this page does.</p>
+          <ul>
+            <li><strong>Veeam's documentation</strong> is the source for every file name and setting the page writes: <a href="https://helpcenter.veeam.com/docs/vbr/userguide/deployment_linux_automated_deployment.html?ver=13" target="_blank" rel="noopener noreferrer">Installing Veeam Software Appliance in Unattended Mode</a>, <a href="https://helpcenter.veeam.com/docs/vbr/userguide/deployment_linux_silent_deploy_answer_file.html?ver=13" target="_blank" rel="noopener noreferrer">Answer File Parameters for the Software Appliance</a> and <a href="https://helpcenter.veeam.com/docs/vbr/userguide/linux_infrastructure_appliance_answer_file.html" target="_blank" rel="noopener noreferrer">for the Infrastructure Appliance</a>.</li>
+            <li><a href="https://community.veeam.com/blogs-and-podcasts-57/veeam-software-appliance-v13-2-unattended-deployment-14427" target="_blank" rel="noopener noreferrer">Veeam Software Appliance v13.2: unattended deployment</a>, a post on the Veeam Community Resource Hub. It showed how the two stages fit together in practice, that an unknown setting makes the appliance reject the whole file, and the form a hashed password takes.</li>
+            <li><a href="https://github.com/BaptisteTellier/autodeploy" target="_blank" rel="noopener noreferrer">autodeploy</a> by Baptiste Tellier customizes the appliance ISO itself with kickstart. It was the reference for which settings an unattended install needs, and it remains the tool to use for builds before 13.2.</li>
+            <li><a href="https://github.com/tinto1970/VEEAM-pscripts/tree/main/VeeamApplianceAnswerFileGenerator" target="_blank" rel="noopener noreferrer">Veeam Appliance Answer File Generator</a> by Alessandro Tinivelli is another offline, single-page generator. It goes further on accounts, with MFA secrets as QR codes, additional users and API keys.</li>
+            <li><a href="https://docs.cloud-init.io/en/latest/reference/datasources/vmware.html" target="_blank" rel="noopener noreferrer">cloud-init's VMware datasource</a> documents the guestinfo keys and how network settings travel inside the metadata.</li>
+            <li>The typefaces are <a href="https://github.com/IBM/plex" target="_blank" rel="noopener noreferrer">IBM Plex Sans and IBM Plex Mono</a>, used under the <a href="https://openfontlicense.org" target="_blank" rel="noopener noreferrer">SIL Open Font License 1.1</a>.</li>
+          </ul>
+          <p>None of these projects or their authors made, reviewed or endorse this tool. Mistakes here are this tool's own.</p>
+        </div>
+      </details>
     </section>
   </main>
 
   <footer>
-    <p>Version 1.11, 17 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
+    <p>Version 1.11.1, 18 December 2026. Checked against Veeam's documentation for build 13.2.0.193. Works offline: this page loads nothing from the network.</p>
     <p>Unofficial community tool, provided as is under the MIT License. It isn't made, endorsed or supported by Veeam Software. Veeam is a trademark of Veeam Software. Check the generated files before you use them on a production system.</p>
+    <p>Built on Veeam's documentation and the work of others in the community. <a href="#guide-credits">Credits and sources</a></p>
   </footer>
 </div>
 
