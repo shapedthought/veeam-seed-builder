@@ -101,6 +101,8 @@ it is not a security control.
   value and the Terraform files hold nothing a reader can sign in with. The
   hash is worked out in the page and was checked against OpenSSL. The recovery
   token and the license cannot be hashed. Try it on one appliance first.
+- An optional authenticator secret (`mfaSecretKey`) per account, with a QR code
+  to scan into an authenticator app. It cannot be hashed.
 - Bulk build shows dots in place of passwords, tokens and encoded user data
   until you choose to show them. Copy and Save always give the real text. With
   hashing on, the passwords go on a separate credentials sheet.
@@ -126,8 +128,9 @@ and on these projects. None of their authors made, reviewed or endorse it.
 
 - [Veeam Appliance Answer File Generator](https://github.com/tinto1970/VEEAM-pscripts/tree/main/VeeamApplianceAnswerFileGenerator)
   by Alessandro Tinivelli ([write-up](https://blog.tinivelli.com/veeam-appliance-answer-file-generator/)).
-  Another offline, single-page generator. It goes further on accounts: MFA
-  secrets with QR codes, additional users and API keys.
+  Another offline, single-page generator. The authenticator QR codes here
+  follow its lead, and it goes further on accounts: additional users and API
+  keys.
 - [BaptisteTellier/autodeploy](https://github.com/BaptisteTellier/autodeploy)
   by Baptiste Tellier customizes the appliance ISO itself with kickstart. It was
   the reference for which settings an unattended install needs, and suits
@@ -135,6 +138,9 @@ and on these projects. None of their authors made, reviewed or endorse it.
 - [cloud-init](https://docs.cloud-init.io/en/latest/reference/datasources/vmware.html),
   whose VMware datasource documents the guestinfo keys.
 - [IBM Plex](https://github.com/IBM/plex) Sans and Mono, the embedded typefaces.
+- [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator) by
+  Kazuhiko Arase (MIT), embedded to draw the authenticator QR codes. QR Code is
+  a registered trademark of DENSO WAVE INCORPORATED.
 
 ## License
 
